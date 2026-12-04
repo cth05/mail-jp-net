@@ -1,0 +1,82 @@
+{{define "content"}}
+<div class="tiles" id="tiles">
+  <a class="tile t-primary" data-link="day">
+    <span class="tile-label">Thư nhận hôm nay</span>
+    <span class="tile-value" data-k="today">–</span>
+    <span class="tile-sub"><span class="delta" data-delta="today:yesterday"></span> so với hôm qua</span>
+  </a>
+  <a class="tile" data-link="week">
+    <span class="tile-label">Tuần này</span>
+    <span class="tile-value" data-k="week">–</span>
+    <span class="tile-sub"><span class="delta" data-delta="week:lastWeek"></span> so với tuần trước</span>
+  </a>
+  <a class="tile" data-link="month">
+    <span class="tile-label">Tháng này</span>
+    <span class="tile-value" data-k="month">–</span>
+    <span class="tile-sub"><span class="delta" data-delta="month:lastMonth"></span> so với tháng trước</span>
+  </a>
+  <a class="tile" href="{{p "/messages"}}">
+    <span class="tile-label">Thư đang lưu</span>
+    <span class="tile-value" data-k="stored">–</span>
+    <span class="tile-sub"><b data-k="unread">–</b> chưa đọc · <b data-k="storedBytes" data-fmt="bytes">–</b></span>
+  </a>
+  <a class="tile" href="{{p "/mailboxes"}}">
+    <span class="tile-label">Hộp thư có thư</span>
+    <span class="tile-value" data-k="mailboxes">–</span>
+    <span class="tile-sub"><b data-k="waiting">–</b> đang mở theo dõi trực tiếp</span>
+  </a>
+  <div class="tile">
+    <span class="tile-label">Lượt truy cập hôm nay</span>
+    <span class="tile-value" data-k="accessesToday">–</span>
+    <span class="tile-sub"><b data-k="blockedToday">–</b> bị chặn · <b data-k="rejectedToday">–</b> thư sai domain</span>
+  </div>
+</div>
+
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2>Thư nhận được</h2>
+      <p class="muted small">Bấm vào cột hoặc dòng để xem chi tiết từng khoảng thời gian. Tổng từ trước tới nay: <b data-k="allTime">–</b> thư.</p>
+    </div>
+    <div class="seg" id="period-seg" role="tablist">
+      <button type="button" data-period="day" class="active">Ngày</button>
+      <button type="button" data-period="week">Tuần</button>
+      <button type="button" data-period="month">Tháng</button>
+    </div>
+  </div>
+  <div class="chart-box tall"><canvas id="chart-series"></canvas></div>
+  <div class="table-wrap scroll-y">
+    <table class="table" id="series-table">
+      <thead><tr><th id="period-col">Ngày</th><th class="num">Thư nhận</th><th class="num">Lượt truy cập</th><th class="num">Bị chặn</th><th class="num">Thư sai domain</th><th class="num">Dung lượng</th><th></th></tr></thead>
+      <tbody><tr><td colspan="7" class="muted">Đang tải…</td></tr></tbody>
+    </table>
+  </div>
+</section>
+
+<div class="grid-3">
+  <section class="card">
+    <div class="card-head"><h2>Hôm nay theo giờ</h2><a class="link small" id="today-link">Chi tiết →</a></div>
+    <div class="chart-box"><canvas id="chart-hourly"></canvas></div>
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>Hộp thư nhận nhiều nhất</h2><span class="muted small">{{.Data.Retention}} ngày</span></div>
+    <ol class="rank" id="top-mailboxes"><li class="muted">Đang tải…</li></ol>
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>Domain gửi nhiều nhất</h2><span class="muted small">{{.Data.Retention}} ngày</span></div>
+    <ol class="rank" id="top-senders"><li class="muted">Đang tải…</li></ol>
+  </section>
+</div>
+
+<section class="card">
+  <div class="card-head"><h2>Thư mới nhất</h2><a class="link small" href="{{p "/messages"}}">Xem tất cả →</a></div>
+  <div class="table-wrap">
+    <table class="table messages">
+      <thead><tr><th>Thời gian</th><th>Hộp thư</th><th>Người gửi</th><th>Tiêu đề</th><th class="num">Kích thước</th></tr></thead>
+      <tbody id="recent"><tr><td colspan="5" class="muted">Đang tải…</td></tr></tbody>
+    </table>
+  </div>
+</section>
+<script src="{{asset "chart.umd.js"}}" defer></script>
+<script src="{{asset "dashboard.js"}}" defer></script>
+{{end}}

@@ -1,0 +1,14 @@
+{{define "content"}}
+<section class="login-card">
+  <div class="login-logo"><img src="{{asset "favicon.svg"}}" alt="" width="56" height="56"></div>
+  <h1>Quản trị {{.Site}}</h1>
+  <p class="muted">Đăng nhập để quản lý hộp thư và thống kê</p>
+  {{with .Data.Error}}<p class="flash err">{{.}}</p>{{end}}
+  <form method="post" action="{{p "/login"}}" class="stack">
+    <label>Mật khẩu
+      <input type="password" name="password" autocomplete="current-password" required autofocus>
+    </label>
+    <button type="submit" class="btn primary block">Đăng nhập</button>
+  </form>
+</section>
+{{end}}

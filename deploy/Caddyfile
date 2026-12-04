@@ -1,0 +1,48 @@
+{
+	# (Tùy chọn) email nhận thông báo hết hạn chứng chỉ từ Let's Encrypt:
+	# email admin@mail-jp.net
+	servers {
+		timeouts {
+			read_header 10s
+			idle 2m
+		}
+	}
+}
+
+mail-jp.net {
+	encode zstd gzip
+
+	# (Tùy chọn) chỉ cho một số IP vào trang quản trị. Bỏ dấu # và sửa IP,
+	# đổi /admin nếu bạn đặt ADMIN_PATH khác.
+	# @admin_block {
+	# 	path /admin /admin/*
+	# 	not remote_ip 203.0.113.10 198.51.100.0/24
+	# }
+	# respond @admin_block 404
+
+	reverse_proxy app:8080 {
+		# Mỗi long-poll giữ kết nối tới 25 giây: giữ sẵn kết nối tới app.
+		transport http {
+			keepalive 2m
+			keepalive_idle_conns 1024
+			keepalive_idle_conns_per_host 1024
+		}
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+}
+
+www.mail-jp.net {
+	redir https://mail-jp.net{uri} permanent
+}
+
+# (Tùy chọn) nếu trỏ bản ghi A của flashmail.pro về VPS này, ai mở
+# https://flashmail.pro sẽ được chuyển sang trang chính. Bỏ dấu # để bật.
+# flashmail.pro, www.flashmail.pro {
+# 	redir https://mail-jp.net{uri} permanent
+# }

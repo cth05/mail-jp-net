@@ -1,0 +1,82 @@
+{{define "layout"}}<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>{{.Title}} · Quản trị {{.Site}}</title>
+<link rel="icon" href="{{asset "favicon.svg"}}" type="image/svg+xml">
+<link rel="stylesheet" href="{{asset "admin.css"}}">
+<script src="{{asset "theme.js"}}"></script>
+<script src="{{asset "admin.js"}}" defer></script>
+</head>
+<body class="page-{{.Nav}}"{{if .CSRF}} data-csrf="{{.CSRF}}"{{end}} data-base="{{.Path}}">
+{{if eq .Nav "login"}}
+<main class="login-wrap">{{template "content" .}}</main>
+{{else}}
+<div class="shell">
+  <aside class="sidebar" id="sidebar">
+    <a class="brand" href="{{p "/"}}">
+      <img src="{{asset "favicon.svg"}}" alt="" width="32" height="32">
+      <span><strong>{{.Site}}</strong><small>Quản trị</small></span>
+    </a>
+    <nav class="nav">
+      <a href="{{p "/"}}" class="{{if or (eq .Nav "dashboard") (eq .Nav "stats")}}active{{end}}">
+        <svg viewBox="0 0 24 24"><path d="M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z"/></svg><span>Tổng quan</span></a>
+      <a href="{{p "/messages"}}" class="{{if or (eq .Nav "messages") (eq .Nav "message")}}active{{end}}">
+        <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg><span>Tất cả thư</span></a>
+      <a href="{{p "/mailboxes"}}" class="{{if eq .Nav "mailboxes"}}active{{end}}">
+        <svg viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/></svg><span>Hộp thư</span></a>
+      <a href="{{p "/api-docs"}}" class="{{if eq .Nav "apidocs"}}active{{end}}">
+        <svg viewBox="0 0 24 24"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg><span>REST API</span></a>
+      <a href="{{p "/settings"}}" class="{{if eq .Nav "settings"}}active{{end}}">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Cài đặt</span></a>
+    </nav>
+    <div class="sidebar-foot">
+      <a class="site-link" href="/" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14 21 3"/></svg>Mở trang người dùng</a>
+      <form method="post" action="{{p "/logout"}}">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <button type="submit" class="logout-btn"><svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>Đăng xuất</button>
+      </form>
+    </div>
+  </aside>
+  <div class="main">
+    <header class="topbar">
+      <button type="button" class="icon-btn menu-btn" id="menu-btn" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+      <h1 class="page-title">{{.Title}}</h1>
+      <form class="search" method="get" action="{{p "/messages"}}">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+        <input type="search" name="q" value="{{.Search}}" placeholder="Tìm địa chỉ, người gửi, tiêu đề…" aria-label="Tìm thư">
+        <kbd>/</kbd>
+      </form>
+      <button type="button" class="icon-btn" id="theme-btn" title="Giao diện sáng / tối"><svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
+    </header>
+    <main class="content">
+      {{with .Flash}}<div class="flash ok" role="status"><svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>{{.}}</div>{{end}}
+      {{with .FlashErr}}<div class="flash err" role="alert"><svg viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>{{.}}</div>{{end}}
+      {{template "content" .}}
+    </main>
+  </div>
+</div>
+<div class="backdrop" id="backdrop"></div>
+{{end}}
+</body>
+</html>{{end}}
+
+{{define "pager"}}{{if gt .Pages 1}}
+<nav class="pager" aria-label="Phân trang">
+  {{if .Prev}}<a href="{{.Prev}}" class="pg">‹ Trước</a>{{else}}<span class="pg disabled">‹ Trước</span>{{end}}
+  {{range .Links}}{{if .Gap}}<span class="pg gap">…</span>{{else if .Current}}<span class="pg current">{{.N}}</span>{{else}}<a class="pg" href="{{.URL}}">{{.N}}</a>{{end}}{{end}}
+  {{if .Next}}<a href="{{.Next}}" class="pg">Sau ›</a>{{else}}<span class="pg disabled">Sau ›</span>{{end}}
+</nav>{{end}}{{end}}
+
+{{define "msgrow"}}
+<tr class="row-link{{if not .Seen}} unread{{end}}" data-href="{{p "/messages/"}}{{.ID}}">
+  <td class="nowrap muted small" title="{{timeSec .ReceivedAt}}">{{time .ReceivedAt}}</td>
+  <td class="nowrap"><a class="mb-link" href="{{p "/messages"}}?mailbox={{q .Mailbox}}">{{.Mailbox}}</a></td>
+  <td class="ellipsis from-cell" title="{{.From.Address}}">{{if .From.Name}}{{.From.Name}}{{else}}{{.From.Address}}{{end}}</td>
+  <td class="subject-cell"><a href="{{p "/messages/"}}{{.ID}}"><strong>{{if .Subject}}{{.Subject}}{{else}}(Không có tiêu đề){{end}}</strong></a>{{if .AttachmentCount}} <span class="clip" title="{{.AttachmentCount}} tệp đính kèm">📎</span>{{end}}<span class="snippet">{{.Snippet}}</span></td>
+  <td class="num nowrap muted small">{{bytes .Size}}</td>
+</tr>
+{{end}}

@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{.SiteName}} · Hộp thư tạm thời @{{index .Domains 0}}</title>
+<meta name="description" content="Hộp thư email tạm thời @{{index .Domains 0}}: nhập tên, nhận thư ngay, thông báo thư mới tức thì. Thư tự động xoá sau {{.RetentionDays}} ngày.">
+<meta name="theme-color" content="#6366f1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="{{asset "favicon.svg"}}" type="image/svg+xml">
+<link rel="stylesheet" href="{{asset "app.css"}}">
+<script src="{{asset "theme.js"}}"></script>
+<script src="{{asset "i18n.js"}}" defer></script>
+<script src="{{asset "app.js"}}" defer></script>
+</head>
+<body data-site="{{.SiteName}}" data-domains="{{.DomainsJSON}}" data-captcha-key="{{.RecaptchaSiteKey}}"
+      data-captcha-version="{{.RecaptchaVersion}}" data-retention-days="{{.RetentionDays}}" data-max-wait="{{.MaxWait}}">
+
+<div class="bg" aria-hidden="true"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="grid"></span></div>
+
+<header class="topbar">
+  <a class="brand" href="/" id="brand">
+    <svg class="logo" viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6366f1"/><stop offset=".55" stop-color="#8b5cf6"/><stop offset="1" stop-color="#ec4899"/></linearGradient></defs><rect width="40" height="40" rx="11" fill="url(#lg)"/><path d="M10 14.5a2.5 2.5 0 0 1 2.5-2.5h15a2.5 2.5 0 0 1 2.5 2.5v11a2.5 2.5 0 0 1-2.5 2.5h-15a2.5 2.5 0 0 1-2.5-2.5z" fill="none" stroke="#fff" stroke-width="2.2"/><path d="m11 14 9 7 9-7" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="30" cy="11" r="4.5" fill="#fde047" stroke="#fff" stroke-width="2"/></svg>
+    <span class="brand-text">mail<span class="brand-accent">-jp</span><span class="brand-tld">.net</span></span>
+  </a>
+  <div class="top-actions">
+    <div class="menu" id="lang-menu">
+      <button type="button" class="chip-btn" id="lang-btn" aria-haspopup="true" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg>
+        <span id="lang-label">VI</span>
+      </button>
+      <div class="menu-list" role="menu" hidden>
+        <button type="button" role="menuitem" data-lang="vi">Tiếng Việt</button>
+        <button type="button" role="menuitem" data-lang="en">English</button>
+        <button type="button" role="menuitem" data-lang="ja">日本語</button>
+      </div>
+    </div>
+    <button type="button" class="icon-btn" id="theme-btn" data-i18n-title="theme.toggle" title="Giao diện sáng / tối">
+      <svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      <svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    </button>
+  </div>
+</header>
+
+<main id="main">
+  <!-- ======================= TRANG CHỦ ======================= -->
+  <section id="view-home" class="view view-home">
+    <div class="hero">
+      <div class="hero-badge"><span class="pulse-dot"></span><span data-i18n="hero.badge">Nhận thư tức thì · Không cần đăng ký</span></div>
+      <h1 class="hero-title"><span data-i18n="hero.title">Hộp thư tạm thời</span><br><span class="grad-text">@{{index .Domains 0}}</span></h1>
+      <p class="hero-lead" data-i18n="hero.lead">Nhập tên hộp thư bất kỳ để xem email gửi tới. Thư mới hiện ra ngay kèm thông báo, tự động xoá sau {{.RetentionDays}} ngày.</p>
+
+      <form id="access-form" class="access-card" novalidate autocomplete="off">
+        <label class="field-label" for="local" data-i18n="form.label">Địa chỉ email</label>
+        <div class="addr-field" id="addr-field">
+          <svg class="addr-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7 8 6 8-6"/></svg>
+          <input id="local" name="local" type="text" inputmode="email" autocapitalize="none" spellcheck="false" maxlength="80"
+                 placeholder="ten-cua-ban" data-i18n-placeholder="form.placeholder" required>
+          <span class="addr-domain">@{{if gt (len .Domains) 1}}<select id="domain" aria-label="Domain">{{range .Domains}}<option value="{{.}}">{{.}}</option>{{end}}</select>{{else}}<span id="domain-text">{{index .Domains 0}}</span>{{end}}</span>
+          <button type="button" class="icon-btn dice" id="random-btn" data-i18n-title="form.random" title="Tạo tên ngẫu nhiên">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="8.5" cy="8.5" r="1.3" class="fill"/><circle cx="15.5" cy="15.5" r="1.3" class="fill"/><circle cx="15.5" cy="8.5" r="1.3" class="fill"/><circle cx="8.5" cy="15.5" r="1.3" class="fill"/><circle cx="12" cy="12" r="1.3" class="fill"/></svg>
+          </button>
+        </div>
+        <p class="form-error" id="form-error" role="alert"></p>
+        <div class="captcha-wrap" id="captcha-wrap" hidden><div id="captcha"></div></div>
+        <button type="submit" class="btn btn-primary btn-lg" id="access-btn">
+          <span class="btn-label" data-i18n="form.submit">Truy cập</span>
+          <span class="spinner" aria-hidden="true"></span>
+          <svg class="btn-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </button>
+        <p class="form-note">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+          <span data-i18n="form.note">Ai biết địa chỉ cũng có thể xem hộp thư. Hãy dùng tên khó đoán.</span>
+        </p>
+        <p class="captcha-terms" id="captcha-terms" hidden data-i18n-html="form.recaptchaTerms"></p>
+      </form>
+
+      <div class="recent" id="recent" hidden>
+        <div class="recent-head"><span data-i18n="recent.title">Hộp thư gần đây</span><button type="button" class="link-btn" id="recent-clear" data-i18n="recent.clear">Xoá lịch sử</button></div>
+        <div class="recent-list" id="recent-list"></div>
+      </div>
+    </div>
+
+    <div class="features">
+      <div class="feature">
+        <div class="f-icon f1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></div>
+        <h3 data-i18n="feat.fast.title">Nhận thư tức thì</h3>
+        <p data-i18n="feat.fast.body">Thư mới hiện ra trong vài giây, không cần tải lại trang.</p>
+      </div>
+      <div class="feature">
+        <div class="f-icon f2"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/></svg></div>
+        <h3 data-i18n="feat.notify.title">Thông báo có âm thanh</h3>
+        <p data-i18n="feat.notify.body">Popup và chuông báo ngay khi có thư mới, kể cả khi bạn đang ở tab khác.</p>
+      </div>
+      <div class="feature">
+        <div class="f-icon f3"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg></div>
+        <h3 data-i18n="feat.safe.title">Riêng tư &amp; tự dọn dẹp</h3>
+        <p data-i18n="feat.safe.body">Không cần đăng ký. Thư tự động xoá sau {{.RetentionDays}} ngày.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= HỘP THƯ ======================= -->
+  <section id="view-inbox" class="view view-inbox" hidden>
+    <div class="inbox-head">
+      <div class="addr-box">
+        <div class="addr-avatar" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7 8 6 8-6"/></svg></div>
+        <div class="addr-info">
+          <div class="addr-caption" data-i18n="inbox.yourAddress">Địa chỉ email của bạn</div>
+          <div class="addr-line">
+            <span class="addr-text" id="addr-text"></span>
+            <button type="button" class="icon-btn copy-btn" id="copy-btn" data-i18n-title="inbox.copy" title="Sao chép">
+              <svg class="i-copy" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>
+              <svg class="i-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+      <div class="inbox-actions">
+        <span class="live" id="live" data-state="idle"><i></i><span id="live-text" data-i18n="live.waiting">Đang chờ thư mới…</span></span>
+        <button type="button" class="icon-btn" id="refresh-btn" data-i18n-title="inbox.refresh" title="Làm mới">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"/></svg>
+        </button>
+        <button type="button" class="icon-btn toggle" id="sound-btn" aria-pressed="true" data-i18n-title="inbox.sound" title="Âm thanh thông báo">
+          <svg class="i-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+          <svg class="i-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4zM22 9l-6 6M16 9l6 6"/></svg>
+        </button>
+        <button type="button" class="icon-btn toggle" id="notify-btn" aria-pressed="false" data-i18n-title="inbox.desktop" title="Thông báo trên màn hình">
+          <svg class="i-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+          <svg class="i-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.7 21a2 2 0 0 1-3.4 0M18.6 13A17 17 0 0 1 18 8M6.3 6.3A6 6 0 0 0 6 8c0 7-3 9-3 9h14M18 8a6 6 0 0 0-9.3-5M2 2l20 20"/></svg>
+        </button>
+        <button type="button" class="btn btn-ghost" id="switch-btn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3h5v5M21 3l-7 7M8 21H3v-5M3 21l7-7"/></svg>
+          <span data-i18n="inbox.switch">Đổi hộp thư</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="mail-app" id="mail-app">
+      <aside class="list-pane">
+        <div class="pane-head">
+          <h2><span data-i18n="inbox.title">Hộp thư đến</span> <span class="count" id="count">0</span></h2>
+          <button type="button" class="link-btn danger" id="clear-btn" hidden data-i18n="inbox.clear">Xoá tất cả</button>
+        </div>
+        <div class="list-scroll">
+          <ul class="mail-list" id="mail-list"></ul>
+          <div class="empty" id="empty" hidden>
+            <div class="empty-art" aria-hidden="true">
+              <svg viewBox="0 0 120 100"><defs><linearGradient id="eg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#818cf8"/><stop offset="1" stop-color="#f472b6"/></linearGradient></defs><ellipse cx="60" cy="92" rx="34" ry="5" class="shadow"/><g class="float"><rect x="22" y="26" width="76" height="52" rx="9" fill="url(#eg)"/><path d="m26 32 34 25 34-25" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g><g class="sparkles"><circle cx="18" cy="20" r="3"/><circle cx="104" cy="16" r="2.5"/><circle cx="108" cy="52" r="2"/></g></svg>
+            </div>
+            <h3 data-i18n="empty.title">Chưa có thư nào</h3>
+            <p data-i18n="empty.body">Thư gửi tới địa chỉ này sẽ tự động hiện ra ở đây.</p>
+            <div class="waiting-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+          </div>
+        </div>
+      </aside>
+
+      <article class="reader" id="reader" aria-live="polite">
+        <div class="reader-placeholder" id="reader-placeholder">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/></svg>
+          <p data-i18n="reader.placeholder">Chọn một thư để đọc</p>
+        </div>
+        <div class="reader-content" id="reader-content" hidden>
+          <div class="reader-toolbar">
+            <button type="button" class="icon-btn back-btn" id="back-btn" data-i18n-title="reader.back" title="Quay lại">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+            </button>
+            <div class="seg" id="view-toggle" hidden>
+              <button type="button" data-mode="html" class="active">HTML</button>
+              <button type="button" data-mode="text" data-i18n="reader.text">Văn bản</button>
+            </div>
+            <span class="spacer"></span>
+            <button type="button" class="icon-btn danger" id="delete-btn" data-i18n-title="reader.delete" title="Xoá thư">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg>
+            </button>
+          </div>
+          <div class="reader-scroll" id="reader-scroll">
+            <h1 class="subject" id="r-subject"></h1>
+            <div class="meta">
+              <div class="avatar" id="r-avatar"></div>
+              <div class="meta-main">
+                <div class="meta-from"><strong id="r-from-name"></strong> <span class="muted" id="r-from-addr"></span></div>
+                <div class="meta-to muted"><span data-i18n="reader.to">Tới</span>: <span id="r-to"></span></div>
+              </div>
+              <time class="meta-date muted" id="r-date"></time>
+            </div>
+            <div class="attachments" id="r-attachments" hidden></div>
+            <div class="body-card" id="r-body">
+              <iframe id="r-frame" title="Email" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" hidden></iframe>
+              <pre class="text-body" id="r-text" hidden></pre>
+            </div>
+            <p class="expire-note" id="r-expire"></p>
+          </div>
+          <div class="reader-loading" id="reader-loading" hidden><span class="spinner"></span></div>
+        </div>
+      </article>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <span>© <span id="year"></span> {{.SiteName}}</span>
+  <span class="dot">·</span>
+  <span data-i18n="footer.retention">Thư được lưu tối đa {{.RetentionDays}} ngày rồi tự động xoá</span>
+</footer>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<div class="modal" id="modal" hidden>
+  <div class="modal-backdrop" data-close></div>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></div>
+    <h3 id="modal-title"></h3>
+    <p id="modal-body"></p>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-ghost" data-close data-i18n="modal.cancel">Huỷ</button>
+      <button type="button" class="btn btn-danger" id="modal-ok" data-i18n="modal.confirm">Xoá</button>
+    </div>
+  </div>
+</div>
+</body>
+</html>

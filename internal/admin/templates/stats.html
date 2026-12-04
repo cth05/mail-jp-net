@@ -1,0 +1,61 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="crumbs">
+  <a href="{{p "/"}}">Tổng quan</a><span>›</span><span>{{$d.PeriodName}}</span>
+  <span class="spacer"></span>
+  <a class="btn ghost sm" href="{{p "/stats/"}}{{$d.Period}}/{{$d.Prev}}">‹ Trước</a>
+  {{if $d.Next}}<a class="btn ghost sm" href="{{p "/stats/"}}{{$d.Period}}/{{$d.Next}}">Sau ›</a>{{else}}<span class="btn ghost sm disabled">Sau ›</span>{{end}}
+</div>
+
+<div class="tiles">
+  <div class="tile t-primary"><span class="tile-label">Thư nhận</span><span class="tile-value">{{num $d.Total.Received}}</span><span class="tile-sub">{{bytes $d.Total.Bytes}}</span></div>
+  <div class="tile"><span class="tile-label">Lượt truy cập hộp thư</span><span class="tile-value">{{num $d.Total.Accesses}}</span><span class="tile-sub">đã qua captcha</span></div>
+  <div class="tile"><span class="tile-label">Lượt bị chặn</span><span class="tile-value">{{num $d.Total.Blocked}}</span><span class="tile-sub">rate limit / captcha sai</span></div>
+  <div class="tile"><span class="tile-label">Thư sai domain</span><span class="tile-value">{{num $d.Total.Rejected}}</span><span class="tile-sub">SMTP từ chối</span></div>
+  <a class="tile" href="{{p "/messages"}}?from={{$d.StartDate}}&amp;to={{$d.EndDate}}"><span class="tile-label">Thư còn lưu</span><span class="tile-value">{{num $d.Stored}}</span><span class="tile-sub">bấm để xem danh sách →</span></a>
+</div>
+
+{{if $d.Purged}}<div class="flash info"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v4h1"/></svg>Thư của khoảng thời gian này đã được dọn dẹp (lưu tối đa {{$d.Retention}} ngày). Chỉ còn số liệu thống kê.</div>{{end}}
+
+<section class="card">
+  <div class="card-head"><h2>{{if eq $d.Period "day"}}Theo giờ{{else}}Theo ngày{{end}}</h2>{{if $d.ChildPeriod}}<span class="muted small">Bấm vào cột / dòng để xem ngày đó</span>{{end}}</div>
+  <div class="chart-box tall"><canvas id="chart-detail" data-parts="{{$d.PartsJSON}}" data-period="{{$d.Period}}" data-child="{{$d.ChildPeriod}}"></canvas></div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>{{if eq $d.Period "day"}}Giờ{{else}}Ngày{{end}}</th><th class="num">Thư nhận</th><th class="num">Lượt truy cập</th>{{if ne $d.Period "day"}}<th class="num">Bị chặn</th><th class="num">Thư sai domain</th><th class="num">Dung lượng</th>{{end}}<th></th></tr></thead>
+      <tbody>
+      {{range $d.Parts}}
+        {{if $d.ChildPeriod}}
+        <tr class="row-link" data-href="{{p "/stats/day/"}}{{.Key}}"><td><a href="{{p "/stats/day/"}}{{.Key}}">{{.Label}}</a></td><td class="num"><b>{{num .Received}}</b></td><td class="num">{{num .Accesses}}</td><td class="num">{{num .Blocked}}</td><td class="num">{{num .Rejected}}</td><td class="num">{{bytes .Bytes}}</td><td class="num"><span class="bar"><i style="width: {{pct .Received $d.Total.Received}}%"></i></span></td></tr>
+        {{else}}
+        <tr><td>{{.Label}}</td><td class="num"><b>{{num .Received}}</b></td><td class="num">{{num .Accesses}}</td><td class="num"><span class="bar"><i style="width: {{pct .Received $d.Total.Received}}%"></i></span></td></tr>
+        {{end}}
+      {{end}}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<div class="grid-2">
+  <section class="card">
+    <div class="card-head"><h2>Hộp thư nhận nhiều nhất</h2></div>
+    {{if $d.TopMbs}}<ol class="rank">{{range $d.TopMbs}}<li><a href="{{p "/messages"}}?mailbox={{q .Key}}&amp;from={{$d.StartDate}}&amp;to={{$d.EndDate}}">{{.Key}}</a><b>{{num .N}}</b></li>{{end}}</ol>{{else}}<p class="muted">Không có thư nào còn lưu.</p>{{end}}
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>Domain gửi nhiều nhất</h2></div>
+    {{if $d.TopSenders}}<ol class="rank">{{range $d.TopSenders}}<li><a href="{{p "/messages"}}?q={{q .Key}}&amp;from={{$d.StartDate}}&amp;to={{$d.EndDate}}">{{.Key}}</a><b>{{num .N}}</b></li>{{end}}</ol>{{else}}<p class="muted">Không có thư nào còn lưu.</p>{{end}}
+  </section>
+</div>
+
+<section class="card">
+  <div class="card-head"><h2>Thư trong khoảng này</h2>{{if $d.Stored}}<a class="link small" href="{{p "/messages"}}?from={{$d.StartDate}}&amp;to={{$d.EndDate}}">Xem tất cả {{num $d.Stored}} thư →</a>{{end}}</div>
+  {{if $d.Messages}}
+  <div class="table-wrap"><table class="table messages">
+    <thead><tr><th>Thời gian</th><th>Hộp thư</th><th>Người gửi</th><th>Tiêu đề</th><th class="num">Kích thước</th></tr></thead>
+    <tbody>{{range $d.Messages}}{{template "msgrow" .}}{{end}}</tbody>
+  </table></div>
+  {{else}}<p class="muted">Không có thư nào còn lưu trong khoảng này.</p>{{end}}
+</section>
+<script src="{{asset "chart.umd.js"}}" defer></script>
+<script src="{{asset "dashboard.js"}}" defer></script>
+{{end}}

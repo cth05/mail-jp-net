@@ -1,0 +1,7 @@
+/bin/
+/mailjp
+deploy/.env
+deploy/data/
+*.db
+*.db-shm
+*.db-wal

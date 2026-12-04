@@ -1,0 +1,42 @@
+{{define "content"}}
+{{$d := .Data}}
+<section class="card">
+  <div class="card-head">
+    <div><h2>Hộp thư đang có thư</h2><p class="muted small">{{num $d.Pager.Total}} hộp thư · sắp xếp theo thư nhận gần nhất</p></div>
+    <form class="filter" method="get" action="{{p "/mailboxes"}}">
+      <input type="search" name="q" value="{{$d.Query}}" placeholder="Lọc theo địa chỉ…">
+      <button type="submit" class="btn primary sm">Lọc</button>
+      {{if $d.Query}}<a class="btn ghost sm" href="{{p "/mailboxes"}}">Bỏ lọc</a>{{end}}
+    </form>
+  </div>
+  {{if $d.List}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Địa chỉ</th><th class="num">Số thư</th><th class="num">Chưa đọc</th><th class="num">Dung lượng</th><th>Thư đầu tiên</th><th>Thư mới nhất</th><th></th></tr></thead>
+    <tbody>
+    {{range $d.List}}
+      <tr class="row-link" data-href="{{p "/messages"}}?mailbox={{q .Address}}">
+        <td><a class="mb-link strong" href="{{p "/messages"}}?mailbox={{q .Address}}">{{.Address}}</a></td>
+        <td class="num"><b>{{num .Count}}</b></td>
+        <td class="num">{{if .Unread}}<span class="pill">{{num .Unread}}</span>{{else}}<span class="muted">0</span>{{end}}</td>
+        <td class="num muted">{{bytes .Size}}</td>
+        <td class="nowrap muted small">{{time .FirstReceived}}</td>
+        <td class="nowrap small" title="{{time .LastReceived}}">{{ago .LastReceived}}</td>
+        <td class="actions">
+          <form method="post" action="{{p "/mailboxes/delete"}}" data-confirm="Xoá toàn bộ {{.Count}} thư của {{.Address}}? Không thể khôi phục.">
+            <input type="hidden" name="csrf" value="{{$.CSRF}}">
+            <input type="hidden" name="mailbox" value="{{.Address}}">
+            <button type="submit" class="btn danger-ghost sm">Xoá</button>
+          </form>
+        </td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{template "pager" $d.Pager}}
+  {{else}}
+  <div class="empty-state"><svg viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/></svg><p>{{if $d.Query}}Không có hộp thư nào khớp “{{$d.Query}}”.{{else}}Chưa có hộp thư nào nhận được thư.{{end}}</p></div>
+  {{end}}
+</section>
+{{end}}

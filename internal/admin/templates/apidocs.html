@@ -1,0 +1,129 @@
+{{define "content"}}
+{{$d := .Data}}
+<section class="card doc">
+  <h2>REST API dành cho admin</h2>
+  <p>Bộ API này <b>ẩn khỏi trang người dùng</b>: không có liên kết hay mã JavaScript phía client nào gọi tới. Mọi request thiếu hoặc sai API key{{if $d.Allow}}, hoặc đến từ IP ngoài danh sách cho phép,{{end}} đều nhận response <code>404 page not found</code> giống hệt đường dẫn không tồn tại.</p>
+  <ul>
+    <li>Địa chỉ gốc: <code>{{$d.BaseURL}}{{$d.Prefix}}</code></li>
+    <li>Xác thực: header <code>X-API-Key: &lt;key&gt;</code> (hoặc <code>Authorization: Bearer &lt;key&gt;</code>). Tạo key mới ở trang <a href="{{p "/settings"}}">Cài đặt</a>.</li>
+    <li>IP được phép: {{if $d.Allow}}{{range $i, $a := $d.Allow}}{{if $i}}, {{end}}<code>{{$a}}</code>{{end}}{{else}}mọi IP (đặt <code>ADMIN_API_ALLOW_IPS</code> trong <code>.env</code> để giới hạn){{end}}.</li>
+    <li>Mọi response là JSON có trường <code>status</code>: <code>ok</code>, <code>empty</code> hoặc <code>error</code> (kèm <code>error</code> là mã lỗi).</li>
+    <li>Thời gian là unix giây. Thư lưu tối đa {{$d.Retention}} ngày.</li>
+  </ul>
+</section>
+
+<details class="ep card" open>
+  <summary><span class="method get">GET</span><code>{{$d.Prefix}}/messages?email=</code><span class="muted">Lấy thư theo địa chỉ email</span></summary>
+  <div class="ep-body">
+    <table class="table params">
+      <tr><td><code>email</code></td><td>Bắt buộc. Địa chỉ đầy đủ <code>abc@{{$d.Domain}}</code> hoặc chỉ phần tên <code>abc</code>.</td></tr>
+      <tr><td><code>since</code></td><td>Chỉ lấy thư có <code>id</code> lớn hơn giá trị này (id luôn tăng dần).</td></tr>
+      <tr><td><code>wait</code></td><td>0–{{$d.MaxWait}} giây. Nếu chưa có thư, giữ kết nối chờ tới khi có thư mới (long-poll).</td></tr>
+      <tr><td><code>limit</code></td><td>1–500, mặc định 50. Thư mới nhất trước.</td></tr>
+    </table>
+    <pre class="code">curl -s -H "X-API-Key: $KEY" '{{$d.BaseURL}}{{$d.Prefix}}/messages?email=abc@{{$d.Domain}}&amp;wait={{$d.MaxWait}}'</pre>
+    <pre class="code">{
+  "status": "ok",
+  "email": "abc@{{$d.Domain}}",
+  "count": 1,
+  "messages": [{
+    "id": 1024, "mailbox": "abc@{{$d.Domain}}",
+    "from": {"name": "Shop", "address": "no-reply@shop.jp"},
+    "subject": "Mã xác minh 482913", "snippet": "Mã của bạn là 482913…",
+    "to": "abc@{{$d.Domain}}", "text": "Mã của bạn là 482913", "html": "&lt;p&gt;…&lt;/p&gt;",
+    "attachments": [{"index": 0, "filename": "hoa-don.pdf", "contentType": "application/pdf", "size": 48213, "inline": false}],
+    "attachmentCount": 1, "size": 73411, "seen": false, "receivedAt": 1796371200, "remoteIp": "209.85.220.41"
+  }]
+}</pre>
+    <p class="muted small">Không có thư: <code>{"status":"empty","messages":[]}</code>. Lỗi: <code>400 invalid_email</code>, <code>invalid_since</code>, <code>invalid_wait</code>.</p>
+  </div>
+</details>
+
+<details class="ep card">
+  <summary><span class="method get">GET</span><code>{{$d.Prefix}}/messages?q=&amp;from=&amp;to=</code><span class="muted">Tìm thư trong toàn hệ thống</span></summary>
+  <div class="ep-body">
+    <table class="table params">
+      <tr><td><code>q</code></td><td>Tìm trong địa chỉ nhận, người gửi, tiêu đề.</td></tr>
+      <tr><td><code>from</code>, <code>to</code></td><td>Ngày <code>YYYY-MM-DD</code> (tính cả ngày <code>to</code>) hoặc unix giây.</td></tr>
+      <tr><td><code>limit</code>, <code>offset</code></td><td>Phân trang, <code>limit</code> tối đa 500.</td></tr>
+    </table>
+    <pre class="code">curl -s -H "X-API-Key: $KEY" '{{$d.BaseURL}}{{$d.Prefix}}/messages?q=google&amp;from=2026-12-01&amp;limit=20'
+# {"status":"ok","total":42,"offset":0,"limit":20,"messages":[{ ...thông tin rút gọn, không có text/html... }]}</pre>
+  </div>
+</details>
+
+<details class="ep card">
+  <summary><span class="method get">GET</span><code>{{$d.Prefix}}/messages/{id}</code><span class="muted">Một thư đầy đủ</span></summary>
+  <div class="ep-body">
+    <pre class="code">curl -s -H "X-API-Key: $KEY" {{$d.BaseURL}}{{$d.Prefix}}/messages/1024
+# {"status":"ok","expiresAt":1796976000,"message":{ ...như trên... }}</pre>
+    <p class="muted small">Lỗi: <code>404 not_found</code>.</p>
+  </div>
+</details>
+
+<details class="ep card">
+  <summary><span class="method get">GET</span><code>{{$d.Prefix}}/messages/{id}/raw</code><span class="muted">Mail gốc (.eml)</span></summary>
+  <div class="ep-body"><pre class="code">curl -s -H "X-API-Key: $KEY" -o 1024.eml {{$d.BaseURL}}{{$d.Prefix}}/messages/1024/raw</pre></div>
+</details>
+
+<details class="ep card">
+  <summary><span class="method get">GET</span><code>{{$d.Prefix}}/messages/{id}/attachments/{index}</code><span class="muted">Tải tệp đính kèm</span></summary>
+  <div class="ep-body"><pre class="code">curl -s -H "X-API-Key: $KEY" -OJ {{$d.BaseURL}}{{$d.Prefix}}/messages/1024/attachments/0</pre>
+  <p class="muted small"><code>index</code> lấy từ mảng <code>attachments</code> của thư.</p></div>
+</details>
+
+<details class="ep card">
+  <summary><span class="method del">DELETE</span><code>{{$d.Prefix}}/messages/{id}</code><span class="muted">Xoá một thư</span></summary>
+  <div class="ep-body"><pre class="code">curl -s -X DELETE -H "X-API-Key: $KEY" {{$d.BaseURL}}{{$d.Prefix}}/messages/1024
+# {"status":"ok","deleted":1}</pre></div>
+</details>
+
+<details class="ep card">
+  <summary><span class="method get">GET</span><code>{{$d.Prefix}}/mailboxes</code><span class="muted">Danh sách hộp thư đang có thư</span></summary>
+  <div class="ep-body"><pre class="code">curl -s -H "X-API-Key: $KEY" '{{$d.BaseURL}}{{$d.Prefix}}/mailboxes?q=abc&amp;limit=50&amp;offset=0'
+# {"status":"ok","total":3,"mailboxes":[{"address":"abc@{{$d.Domain}}","count":5,"unread":2,"size":120394,"firstReceived":1796371200,"lastReceived":1796380000}]}</pre></div>
+</details>
+
+<details class="ep card">
+  <summary><span class="method del">DELETE</span><code>{{$d.Prefix}}/mailboxes/{email}</code><span class="muted">Xoá toàn bộ thư của một hộp thư</span></summary>
+  <div class="ep-body"><pre class="code">curl -s -X DELETE -H "X-API-Key: $KEY" {{$d.BaseURL}}{{$d.Prefix}}/mailboxes/abc@{{$d.Domain}}
+# {"status":"ok","email":"abc@{{$d.Domain}}","deleted":5}</pre></div>
+</details>
+
+<details class="ep card">
+  <summary><span class="method get">GET</span><code>{{$d.Prefix}}/stats?period=day|week|month</code><span class="muted">Thống kê</span></summary>
+  <div class="ep-body">
+    <table class="table params">
+      <tr><td><code>period</code></td><td><code>day</code> (mặc định 30 ngày), <code>week</code> (12 tuần, bắt đầu thứ Hai), <code>month</code> (12 tháng).</td></tr>
+      <tr><td><code>n</code></td><td>Số khoảng muốn lấy, 1–366.</td></tr>
+    </table>
+    <pre class="code">curl -s -H "X-API-Key: $KEY" '{{$d.BaseURL}}{{$d.Prefix}}/stats?period=week&amp;n=4'
+# {"status":"ok","period":"week","stored":{"messages":812,"mailboxes":233,...},
+#  "buckets":[{"key":"2026-11-30","label":"30/11–06/12","start":...,"end":...,
+#              "received":1520,"rejected":12,"bytes":81234567,"accesses":980,"blocked":7}, ...]}</pre>
+  </div>
+</details>
+
+<section class="card doc">
+  <h2>Ví dụ Python: chờ mã OTP</h2>
+  <pre class="code">import re, time, requests
+
+BASE = "{{$d.BaseURL}}{{$d.Prefix}}"
+s = requests.Session()
+s.headers["X-API-Key"] = "&lt;API_KEY&gt;"
+
+def wait_otp(email, timeout=180):
+    since = 0
+    end = time.time() + timeout
+    while time.time() &lt; end:
+        r = s.get(f"{BASE}/messages", params={"email": email, "since": since, "wait": {{$d.MaxWait}}}, timeout={{$d.MaxWait}} + 10).json()
+        for m in r["messages"]:
+            since = max(since, m["id"])
+            code = re.search(r"\b(\d{4,8})\b", m["subject"] + " " + m["text"])
+            if code:
+                return code.group(1)
+    return None
+
+print(wait_otp("abc@{{$d.Domain}}"))</pre>
+</section>
+{{end}}

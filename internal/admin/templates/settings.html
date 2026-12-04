@@ -1,0 +1,43 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="grid-2">
+  <section class="card">
+    <div class="card-head"><h2>Đổi mật khẩu admin</h2></div>
+    {{with $d.PwError}}<p class="flash err">{{.}}</p>{{end}}
+    <form method="post" action="{{p "/settings/password"}}" class="stack">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <label>Mật khẩu hiện tại<input type="password" name="current" autocomplete="current-password" required></label>
+      <label>Mật khẩu mới (ít nhất 10 ký tự)<input type="password" name="password" autocomplete="new-password" minlength="10" required></label>
+      <label>Nhập lại mật khẩu mới<input type="password" name="confirm" autocomplete="new-password" minlength="10" required></label>
+      <button type="submit" class="btn primary">Đổi mật khẩu</button>
+    </form>
+    <p class="muted small">Đổi mật khẩu sẽ đăng xuất mọi phiên đăng nhập khác.</p>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>API key cho REST API</h2></div>
+    {{if $d.NewKey}}
+    <div class="flash ok"><svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>Đã tạo API key mới. Key chỉ hiện <b>một lần</b>, hãy sao chép ngay.</div>
+    <div class="key-box"><code id="new-key">{{$d.NewKey}}</code><button type="button" class="btn ghost sm" data-copy="{{$d.NewKey}}">Sao chép</button></div>
+    {{end}}
+    <p>API key được lưu dạng SHA-256, không thể xem lại. Tạo key mới thì key cũ (kể cả <code>API_KEY</code> trong <code>.env</code>) ngừng hoạt động ngay.</p>
+    <form method="post" action="{{p "/settings/apikey"}}" data-confirm="Tạo API key mới? Key cũ sẽ ngừng hoạt động ngay.">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <button type="submit" class="btn primary">Tạo API key mới</button>
+    </form>
+    <p class="muted small">Xem cách dùng ở trang <a href="{{p "/api-docs"}}">REST API</a>.</p>
+  </section>
+</div>
+
+<section class="card">
+  <div class="card-head"><h2>Thông tin hệ thống</h2></div>
+  <dl class="meta-grid">
+    <dt>Domain nhận mail</dt><dd>{{range $i, $x := $d.Domains}}{{if $i}}, {{end}}<code>@{{$x}}</code>{{end}}</dd>
+    <dt>Máy chủ SMTP (MX)</dt><dd><code>{{$d.SMTPHost}}</code></dd>
+    <dt>Thời gian lưu thư</dt><dd>{{$d.Retention}} ngày, tự dọn dẹp định kỳ</dd>
+    <dt>Dung lượng DB</dt><dd>{{bytes $d.DBBytes}}</dd>
+    <dt>Thời gian chạy</dt><dd>{{$d.Uptime}}</dd>
+  </dl>
+  <p class="muted small">Các giá trị này đặt trong file <code>.env</code> trên máy chủ (xem <code>docs/DEPLOY-CENTOS9.md</code>).</p>
+</section>
+{{end}}

@@ -1,0 +1,385 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/smtp"
+	"net/url"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"golang.org/x/crypto/bcrypt"
+
+	"mailjp/internal/config"
+	"mailjp/internal/db"
+)
+
+const (
+	testAPIKey   = "test-api-key-0123456789abcdef"
+	testPassword = "mat-khau-admin-123"
+)
+
+type env struct {
+	t     *testing.T
+	app   *app
+	http  *httptest.Server
+	smtpA string
+}
+
+func newEnv(t *testing.T) *env {
+	t.Helper()
+	hash, err := bcrypt.GenerateFromPassword([]byte(testPassword), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loc, _ := time.LoadLocation("Asia/Ho_Chi_Minh")
+	cfg := &config.Config{
+		SMTPHostname: "mx.flashmail.pro", DBPath: filepath.Join(t.TempDir(), "mailjp.db"),
+		SiteName: "mail-jp.net", SiteURL: "https://mail-jp.net", MailDomains: []string{"flashmail.pro"}, AdminPath: "/admin",
+		AdminPasswordHash: string(hash), APIKey: testAPIKey, SessionSecret: "session-secret-for-tests-0123456789",
+		RecaptchaVersion: "v2", MailRetention: 7 * 24 * time.Hour, CleanupInterval: time.Hour, StatsRetention: 730 * 24 * time.Hour,
+		MaxMessageBytes: 1 << 20, MaxSMTPConn: 20, MaxRecipients: 10, MaxPerMailbox: 100, MaxDBBytes: 1 << 30,
+		MaxWait: 5 * time.Second, TokenTTL: time.Hour, AccessPerMinute: 6, MailboxesPerHour: 20, APIPerMinute: 600,
+		RealIPHeader: "X-Forwarded-For", Location: loc, CookieSecure: false,
+	}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	a, err := newApp(context.Background(), cfg, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go a.smtp.Serve(ln)
+	ts := httptest.NewServer(a.handler)
+	t.Cleanup(func() {
+		a.hub.Close()
+		ts.Close()
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		a.smtp.Shutdown(ctx)
+		a.db.Close()
+	})
+	return &env{t: t, app: a, http: ts, smtpA: ln.Addr().String()}
+}
+
+func (e *env) send(to, subject string) {
+	e.t.Helper()
+	msg := "From: Shop <no-reply@shop.example.jp>\r\nTo: " + to + "\r\nSubject: " + subject + "\r\n" +
+		"MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=XX\r\n\r\n" +
+		"--XX\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>Mã: <b>482913</b> <a href=\"https://example.com\">link</a></p>\r\n" +
+		"--XX\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename=\"hoa-don.pdf\"\r\n" +
+		"Content-Transfer-Encoding: base64\r\n\r\nJVBERi0xLjQK\r\n--XX--\r\n"
+	if err := smtp.SendMail(e.smtpA, nil, "no-reply@shop.example.jp", []string{to}, []byte(msg)); err != nil {
+		e.t.Fatalf("gửi mail tới %s: %v", to, err)
+	}
+}
+
+// do gửi request và giải mã JSON (nếu out != nil). Trả về status.
+func (e *env) do(c *http.Client, method, path string, hdr map[string]string, body string, out any) int {
+	e.t.Helper()
+	var rd io.Reader
+	if body != "" {
+		rd = strings.NewReader(body)
+	}
+	req, _ := http.NewRequest(method, e.http.URL+path, rd)
+	for k, v := range hdr {
+		req.Header.Set(k, v)
+	}
+	if body != "" && req.Header.Get("Content-Type") == "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if c == nil {
+		c = http.DefaultClient
+	}
+	resp, err := c.Do(req)
+	if err != nil {
+		e.t.Fatalf("%s %s: %v", method, path, err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	if out != nil {
+		if p, ok := out.(*string); ok {
+			*p = string(b)
+		} else if err := json.Unmarshal(b, out); err != nil {
+			e.t.Fatalf("%s %s: JSON lỗi %v: %s", method, path, err, b)
+		}
+	}
+	return resp.StatusCode
+}
+
+type inbox struct {
+	Status   string `json:"status"`
+	Email    string `json:"email"`
+	Messages []struct {
+		ID      int64  `json:"id"`
+		Subject string `json:"subject"`
+	} `json:"messages"`
+}
+
+func (e *env) access(email, ip string) (int, string) {
+	var r struct {
+		Token string `json:"token"`
+		Error string `json:"error"`
+	}
+	code := e.do(nil, "POST", "/api/access", map[string]string{"X-Forwarded-For": ip}, `{"email":"`+email+`"}`, &r)
+	if code == 200 {
+		return code, r.Token
+	}
+	return code, r.Error
+}
+
+func TestEndToEnd(t *testing.T) {
+	e := newEnv(t)
+
+	// SMTP: nhận cho flashmail.pro, từ chối domain khác.
+	e.send("Test@FlashMail.pro", "Mã xác minh 482913")
+	if err := smtp.SendMail(e.smtpA, nil, "a@b.c", []string{"x@gmail.com"}, []byte("Subject: x\r\n\r\nx")); err == nil ||
+		!strings.Contains(err.Error(), "550") {
+		t.Fatalf("muốn 550 cho domain lạ, nhận %v", err)
+	}
+
+	// Truy cập hộp thư (captcha tắt trong test) rồi đọc thư.
+	code, tok := e.access("test", "203.0.113.1")
+	if code != 200 {
+		t.Fatalf("access: %d %s", code, tok)
+	}
+	auth := map[string]string{"Authorization": "Bearer " + tok, "X-Forwarded-For": "203.0.113.1"}
+	var ib inbox
+	if c := e.do(nil, "GET", "/api/inbox", auth, "", &ib); c != 200 || ib.Email != "test@flashmail.pro" || len(ib.Messages) != 1 {
+		t.Fatalf("inbox: %d %+v", c, ib)
+	}
+	id := ib.Messages[0].ID
+
+	var msg struct {
+		Message struct {
+			HTML        string `json:"html"`
+			RemoteIP    string `json:"remoteIp"`
+			Attachments []struct {
+				Filename string `json:"filename"`
+			} `json:"attachments"`
+		} `json:"message"`
+	}
+	if c := e.do(nil, "GET", fmt.Sprintf("/api/inbox/messages/%d", id), auth, "", &msg); c != 200 {
+		t.Fatalf("message: %d", c)
+	}
+	if msg.Message.RemoteIP != "" {
+		t.Errorf("không được lộ IP máy gửi cho người dùng: %q", msg.Message.RemoteIP)
+	}
+	if !strings.Contains(msg.Message.HTML, `rel="noopener noreferrer"`) || len(msg.Message.Attachments) != 1 {
+		t.Errorf("HTML/attachment chưa đúng: %+v", msg.Message)
+	}
+	var pdf string
+	if c := e.do(nil, "GET", fmt.Sprintf("/api/inbox/messages/%d/attachments/0", id), auth, "", &pdf); c != 200 || !strings.HasPrefix(pdf, "%PDF") {
+		t.Errorf("tải đính kèm: %d %q", c, pdf)
+	}
+
+	// Không có token / token của hộp thư khác.
+	if c := e.do(nil, "GET", "/api/inbox", nil, "", nil); c != 401 {
+		t.Errorf("thiếu token: muốn 401, nhận %d", c)
+	}
+	_, other := e.access("other", "203.0.113.1")
+	if c := e.do(nil, "GET", fmt.Sprintf("/api/inbox/messages/%d", id), map[string]string{"Authorization": "Bearer " + other}, "", nil); c != 404 {
+		t.Errorf("đọc thư của hộp khác: muốn 404, nhận %d", c)
+	}
+	if c := e.do(nil, "GET", "/api/inbox", map[string]string{"Authorization": "Bearer " + tok + "x"}, "", nil); c != 401 {
+		t.Errorf("token bị sửa: muốn 401, nhận %d", c)
+	}
+
+	// Long-poll: thư mới đánh thức request đang chờ.
+	done := make(chan inbox, 1)
+	start := time.Now()
+	go func() {
+		var r inbox
+		e.do(nil, "GET", fmt.Sprintf("/api/inbox?since=%d&wait=5", id), auth, "", &r)
+		done <- r
+	}()
+	time.Sleep(300 * time.Millisecond)
+	e.send("test@flashmail.pro", "Thư thứ hai")
+	select {
+	case r := <-done:
+		if len(r.Messages) != 1 || r.Messages[0].Subject != "Thư thứ hai" {
+			t.Errorf("long-poll trả sai: %+v", r)
+		}
+		if d := time.Since(start); d > 3*time.Second {
+			t.Errorf("long-poll chậm: %v", d)
+		}
+	case <-time.After(7 * time.Second):
+		t.Fatal("long-poll không trả về")
+	}
+
+	// Rate limit: một IP bấm "Truy cập" liên tục sẽ bị 429.
+	limited := false
+	for i := range 10 {
+		if c, _ := e.access(fmt.Sprintf("scan%d", i), "198.51.100.7"); c == 429 {
+			limited = true
+			break
+		}
+	}
+	if !limited {
+		t.Error("không bị giới hạn tốc độ sau 10 lần truy cập liên tục")
+	}
+}
+
+func TestAdminAPIHidden(t *testing.T) {
+	e := newEnv(t)
+	e.send("otp@flashmail.pro", "OTP 111222")
+
+	var unknown, nokey, badkey string
+	e.do(nil, "GET", "/api/admin/v1/khong-ton-tai", nil, "", &unknown)
+	if c := e.do(nil, "GET", "/api/admin/v1/messages?email=otp", nil, "", &nokey); c != 404 {
+		t.Errorf("thiếu key: muốn 404, nhận %d", c)
+	}
+	if c := e.do(nil, "GET", "/api/admin/v1/messages?email=otp", map[string]string{"X-API-Key": "sai"}, "", &badkey); c != 404 {
+		t.Errorf("sai key: muốn 404, nhận %d", c)
+	}
+	if nokey != unknown || badkey != unknown {
+		t.Errorf("response khi thiếu key phải giống hệt đường dẫn không tồn tại: %q / %q / %q", nokey, badkey, unknown)
+	}
+
+	key := map[string]string{"X-API-Key": testAPIKey}
+	var r struct {
+		Status   string `json:"status"`
+		Messages []struct {
+			Subject  string `json:"subject"`
+			Text     string `json:"text"`
+			RemoteIP string `json:"remoteIp"`
+		} `json:"messages"`
+	}
+	if c := e.do(nil, "GET", "/api/admin/v1/messages?email=otp", key, "", &r); c != 200 || r.Status != "ok" || len(r.Messages) != 1 {
+		t.Fatalf("fetch theo email: %d %+v", c, r)
+	}
+	if r.Messages[0].Subject != "OTP 111222" || r.Messages[0].RemoteIP == "" {
+		t.Errorf("thư trả về thiếu dữ liệu: %+v", r.Messages[0])
+	}
+	if c := e.do(nil, "GET", "/api/admin/v1/messages?email=empty@flashmail.pro", map[string]string{"Authorization": "Bearer " + testAPIKey}, "", &r); c != 200 || r.Status != "empty" {
+		t.Errorf("hộp thư rỗng: %d %+v", c, r)
+	}
+	var found struct {
+		Total int64 `json:"total"`
+	}
+	today := time.Now().In(e.app.cfg.Location).Format("2006-01-02")
+	if c := e.do(nil, "GET", "/api/admin/v1/messages?q=OTP&from="+today, key, "", &found); c != 200 || found.Total != 1 {
+		t.Errorf("tìm kiếm toàn hệ thống: %d %+v", c, found)
+	}
+	if c := e.do(nil, "GET", "/api/admin/v1/messages?q=OTP&to=2000-01-01", key, "", &found); c != 200 || found.Total != 0 {
+		t.Errorf("lọc theo ngày: %d %+v", c, found)
+	}
+	var st struct {
+		Buckets []struct {
+			Received int64 `json:"received"`
+		} `json:"buckets"`
+	}
+	if c := e.do(nil, "GET", "/api/admin/v1/stats?period=week&n=4", key, "", &st); c != 200 || len(st.Buckets) != 4 || st.Buckets[3].Received != 1 {
+		t.Errorf("stats: %d %+v", c, st)
+	}
+	if c := e.do(nil, "DELETE", "/api/admin/v1/mailboxes/otp@flashmail.pro", key, "", nil); c != 200 {
+		t.Errorf("xoá hộp thư: %d", c)
+	}
+	if e.do(nil, "GET", "/api/admin/v1/messages?email=otp", key, "", &r); r.Status != "empty" {
+		t.Errorf("hộp thư vẫn còn thư sau khi xoá: %+v", r)
+	}
+}
+
+func TestAdminPanel(t *testing.T) {
+	e := newEnv(t)
+	e.send("panel@flashmail.pro", "Thư cho trang quản trị")
+
+	jar, _ := cookiejar.New(nil)
+	noFollow := &http.Client{Jar: jar, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
+	resp, err := noFollow.Get(e.http.URL + "/admin/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/admin/login" {
+		t.Fatalf("chưa đăng nhập phải chuyển tới /admin/login, nhận %d %q", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	form := map[string]string{"Content-Type": "application/x-www-form-urlencoded"}
+	if c := e.do(noFollow, "POST", "/admin/login", form, "password=sai-mat-khau", nil); c != 401 {
+		t.Errorf("sai mật khẩu: muốn 401, nhận %d", c)
+	}
+	if c := e.do(noFollow, "POST", "/admin/login", form, "password="+url.QueryEscape(testPassword), nil); c != http.StatusSeeOther {
+		t.Fatalf("đăng nhập: %d", c)
+	}
+
+	now := time.Now().In(e.app.cfg.Location)
+	monday := now.AddDate(0, 0, -((int(now.Weekday()) + 6) % 7))
+	pages := []string{
+		"/admin/", "/admin/stats/day/" + now.Format("2006-01-02"), "/admin/stats/week/" + monday.Format("2006-01-02"),
+		"/admin/stats/month/" + now.Format("2006-01"), "/admin/mailboxes", "/admin/mailboxes?q=panel",
+		"/admin/messages", "/admin/messages?q=quản+trị&mailbox=panel@flashmail.pro", "/admin/messages/1",
+		"/admin/api-docs", "/admin/settings",
+	}
+	for _, p := range pages {
+		var body string
+		if c := e.do(noFollow, "GET", p, nil, "", &body); c != 200 {
+			t.Errorf("GET %s: %d %.200s", p, c, body)
+		}
+	}
+	var sj map[string]any
+	if c := e.do(noFollow, "GET", "/admin/stats.json?period=month", nil, "", &sj); c != 200 || sj["tiles"] == nil {
+		t.Errorf("stats.json: %d %v", c, sj)
+	}
+	var raw string
+	if c := e.do(noFollow, "GET", "/admin/messages/1/raw", nil, "", &raw); c != 200 || !strings.Contains(raw, "Subject:") {
+		t.Errorf("raw: %d", c)
+	}
+
+	// POST thiếu CSRF bị chặn; có CSRF thì xoá được.
+	if c := e.do(noFollow, "POST", "/admin/messages/1/delete", form, "x=1", nil); c != 403 {
+		t.Errorf("POST thiếu CSRF: muốn 403, nhận %d", c)
+	}
+	var page string
+	e.do(noFollow, "GET", "/admin/messages/1", nil, "", &page)
+	m := regexp.MustCompile(`name="csrf" value="([0-9a-f]+)"`).FindStringSubmatch(page)
+	if m == nil {
+		t.Fatal("không thấy CSRF token trong trang")
+	}
+	if c := e.do(noFollow, "POST", "/admin/messages/1/delete", form, "csrf="+m[1], nil); c != http.StatusSeeOther {
+		t.Errorf("xoá thư: %d", c)
+	}
+	resp, err = noFollow.Get(e.http.URL + "/admin/messages/1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusSeeOther || !strings.Contains(resp.Header.Get("Location"), "err=not_found") {
+		t.Errorf("thư đã xoá phải chuyển về danh sách kèm thông báo, nhận %d %q", resp.StatusCode, resp.Header.Get("Location"))
+	}
+}
+
+func TestRetentionCleanup(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	old := time.Now().Add(-8 * 24 * time.Hour)
+	newMsg := func(subject string, at time.Time) db.NewMessage {
+		return db.NewMessage{FromAddr: "a@b.c", Subject: subject, ReceivedAt: at, Raw: []byte("Subject: " + subject + "\r\n\r\nx")}
+	}
+	if _, err := e.app.db.InsertMessages(ctx, newMsg("cũ", old), []string{"keep@flashmail.pro"}, old.Format("2006-01-02"), old.Format("2006-01-02 15"), 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.app.db.InsertMessages(ctx, newMsg("mới", time.Now()), []string{"keep@flashmail.pro"}, time.Now().Format("2006-01-02"), time.Now().Format("2006-01-02 15"), 0); err != nil {
+		t.Fatal(err)
+	}
+	e.app.janitor.once(ctx)
+	list, err := e.app.db.ListMailbox(ctx, "keep@flashmail.pro", 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 || list[0].Subject != "mới" {
+		t.Errorf("sau khi dọn: %+v", list)
+	}
+}

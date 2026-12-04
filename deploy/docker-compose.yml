@@ -1,0 +1,45 @@
+# mail-jp.net: app (SMTP + web) và Caddy (HTTPS tự động).
+# Trên CentOS 9 có SELinux nên các volume gắn nhãn :Z.
+services:
+  app:
+    build:
+      context: ..
+    image: mailjp:latest
+    restart: always
+    env_file: .env
+    environment:
+      # Giới hạn mềm bộ nhớ Go: GC chạy dày hơn khi gần mức này.
+      GOMEMLIMIT: ${GOMEMLIMIT:-1024MiB}
+    ports:
+      - "25:25"                 # chỉ SMTP ra ngoài; 8080 chỉ Caddy gọi tới, không publish
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: 0   # cho user thường (uid 65532) nghe cổng 25
+      net.core.somaxconn: 4096
+    volumes:
+      - ./data:/data:Z
+    ulimits:
+      nofile: { soft: 65536, hard: 65536 }
+    stop_grace_period: 15s      # app chờ tối đa 10 giây cho phiên SMTP đang chạy
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+  caddy:
+    image: caddy:2.8
+    restart: always
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"           # HTTP/3
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro,Z
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [app]
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+volumes:
+  caddy_data:
+  caddy_config:

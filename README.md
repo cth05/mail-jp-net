@@ -1,0 +1,86 @@
+# mail-jp.net
+
+Dịch vụ hộp thư tạm cho domain **@flashmail.pro**, chạy tại **https://mail-jp.net**.
+
+Toàn bộ hệ thống là **một file chạy Go duy nhất**: SMTP server nhận mail, trang người dùng, trang quản trị và REST API ẩn cho admin. Dữ liệu lưu trong SQLite. HTTPS do Caddy đảm nhận. Công nghệ giống dự án tham khảo [cth05/tempmail](https://github.com/cth05/tempmail).
+
+## Tính năng
+
+**Trang người dùng** (`/`)
+- Nhập tên hộp thư rồi bấm **Truy cập**. Nút được bảo vệ bằng **Google reCAPTCHA** (v2 hoặc v3) và **giới hạn tốc độ theo IP**: số lần truy cập mỗi phút và số hộp thư khác nhau mỗi giờ, để chặn quét hàng loạt.
+- Hộp thư cập nhật tức thì bằng long-poll. Khi có thư mới, trang hiện **popup kèm âm thanh**, cập nhật số chưa đọc trên tiêu đề tab và gửi thông báo desktop (nếu người dùng cho phép).
+- Xem thư HTML an toàn (iframe sandbox, không chạy script), xem bản văn bản, tải tệp đính kèm, xoá thư.
+- Giao diện sáng/tối, tiếng Việt / English / 日本語, có hiệu ứng mượt, hỗ trợ điện thoại.
+
+**Trang quản trị** (`ADMIN_PATH`, mặc định `/admin`)
+- Truy cập **toàn bộ thư** trong hệ thống: tìm theo người nhận, người gửi, tiêu đề, khoảng ngày; xem HTML, văn bản, mã nguồn; tải `.eml` và tệp đính kèm; xoá thư hoặc cả hộp thư.
+- **Thống kê theo ngày / tuần / tháng** bằng biểu đồ và bảng số liệu: thư nhận, dung lượng, lượt truy cập, lượt bị chặn, thư sai domain. Bấm vào từng cột để xem chi tiết: một ngày theo từng giờ, một tuần hoặc tháng theo từng ngày, kèm top hộp thư, top domain gửi và danh sách thư.
+- Đổi mật khẩu, tạo API key mới, xem tài liệu API.
+
+**REST API ẩn cho admin** (`/api/admin/v1`)
+- Không có liên kết hay JavaScript nào phía người dùng gọi tới. Thiếu hoặc sai API key thì nhận `404 page not found`, giống hệt đường dẫn không tồn tại.
+- `GET /api/admin/v1/messages?email=abc` lấy thư theo tên email. Hỗ trợ long-poll `since` + `wait` để chờ mã OTP.
+- Có thể giới hạn IP bằng `ADMIN_API_ALLOW_IPS`.
+
+**Lưu trữ**
+- Thư lưu **tối đa 7 ngày** (`MAIL_RETENTION`), sau đó tự động bị xoá và dung lượng được trả lại. Số liệu thống kê vẫn được giữ.
+
+## Cấu trúc
+
+```
+cmd/mailjp/            main: serve, hash-password, gen-secret, reset-password, reset-apikey, backup, healthcheck
+internal/config        đọc cấu hình từ biến môi trường
+internal/smtpd         SMTP server (go-smtp), chỉ nhận cho MAIL_DOMAINS
+internal/mailparse     phân tích MIME (enmime), xử lý HTML, ảnh nhúng cid:
+internal/db            SQLite (modernc.org/sqlite, WAL), thư, thống kê, cài đặt
+internal/hub           đánh thức long-poll khi có thư mới
+internal/stats         bộ đếm, gom số liệu ngày/tuần/tháng
+internal/captcha       xác minh Google reCAPTCHA
+internal/ratelimit     token bucket + giới hạn số hộp thư khác nhau theo IP
+internal/public        trang người dùng + API hộp thư
+internal/admin         trang quản trị (HTML + Chart.js)
+internal/adminapi      REST API ẩn cho admin
+deploy/                docker-compose.yml, Caddyfile, .env.example, ops.sh, systemd
+docs/DEPLOY-CENTOS9.md hướng dẫn triển khai trên CentOS 9
+```
+
+## Triển khai
+
+Xem **[docs/DEPLOY-CENTOS9.md](docs/DEPLOY-CENTOS9.md)**: DNS, firewalld, SELinux, Docker, reCAPTCHA, `.env`, kiểm tra, sao lưu, xử lý sự cố.
+
+Tóm tắt:
+
+```bash
+cd /opt/mail-jp-net/deploy
+cp .env.example .env && chmod 600 .env     # điền SESSION_SECRET, API_KEY, ADMIN_PASSWORD_HASH, RECAPTCHA_*
+mkdir -p data && chown 65532:65532 data
+docker compose up -d --build
+```
+
+DNS cần có: `A mail-jp.net`, `A mx.flashmail.pro` → IP VPS và `MX flashmail.pro` → `mx.flashmail.pro`.
+
+## Phát triển
+
+Cần Go 1.26.
+
+```bash
+make run      # web http://localhost:8080, admin /admin (mật khẩu: matkhau-thu-nghiem), SMTP :2525
+make test     # go test -race ./...
+make docker   # build image
+```
+
+Gửi thư thử: `swaks --to test@flashmail.pro --server localhost:2525`.
+
+## Ví dụ API
+
+```bash
+KEY=...   # API key
+# Lấy thư của abc@flashmail.pro, chờ tối đa 25 giây nếu chưa có thư
+curl -s -H "X-API-Key: $KEY" 'https://mail-jp.net/api/admin/v1/messages?email=abc&wait=25'
+# Tìm trong toàn bộ thư
+curl -s -H "X-API-Key: $KEY" 'https://mail-jp.net/api/admin/v1/messages?q=OTP&from=2026-12-01'
+# Thống kê 12 tuần gần nhất
+curl -s -H "X-API-Key: $KEY" 'https://mail-jp.net/api/admin/v1/stats?period=week&n=12'
+```
+
+Tài liệu đầy đủ nằm trong trang quản trị, mục **REST API**.

@@ -1,0 +1,58 @@
+{{define "content"}}
+{{$m := .Data.M}}
+<div class="crumbs">
+  <a href="{{p "/messages"}}">Tất cả thư</a><span>›</span>
+  <a href="{{p "/messages"}}?mailbox={{q $m.Mailbox}}">{{$m.Mailbox}}</a><span>›</span><span>#{{$m.ID}}</span>
+  <span class="spacer"></span>
+  <a class="btn ghost sm" href="{{p "/messages/"}}{{$m.ID}}/raw">Tải .eml</a>
+  <form method="post" action="{{p "/messages/"}}{{$m.ID}}/delete" data-confirm="Xoá vĩnh viễn thư này?">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="back" value="{{p "/messages"}}?mailbox={{q $m.Mailbox}}">
+    <button type="submit" class="btn danger-ghost sm">Xoá thư</button>
+  </form>
+</div>
+
+<section class="card message-card">
+  <h2 class="msg-subject">{{if $m.Subject}}{{$m.Subject}}{{else}}(Không có tiêu đề){{end}}</h2>
+  <dl class="meta-grid">
+    <dt>Người gửi</dt><dd>{{if $m.From.Name}}<b>{{$m.From.Name}}</b> {{end}}<span class="muted">&lt;{{$m.From.Address}}&gt;</span></dd>
+    <dt>Tới (header)</dt><dd>{{if $m.To}}{{$m.To}}{{else}}<span class="muted">—</span>{{end}}</dd>
+    <dt>Hộp thư</dt><dd><a href="{{p "/messages"}}?mailbox={{q $m.Mailbox}}">{{$m.Mailbox}}</a></dd>
+    <dt>Nhận lúc</dt><dd>{{timeSec $m.ReceivedAt}} <span class="muted">({{ago $m.ReceivedAt}})</span></dd>
+    <dt>Tự xoá lúc</dt><dd>{{time $m.ExpiresAt}}</dd>
+    <dt>Kích thước</dt><dd>{{bytes $m.Size}}{{if .Data.Inline}} · {{.Data.Inline}} ảnh nhúng{{end}}</dd>
+    <dt>IP máy gửi</dt><dd><code>{{if $m.RemoteIP}}{{$m.RemoteIP}}{{else}}—{{end}}</code></dd>
+    <dt>Trạng thái</dt><dd>{{if $m.Seen}}<span class="pill gray">Người dùng đã đọc</span>{{else}}<span class="pill">Chưa đọc</span>{{end}}</dd>
+  </dl>
+  {{if .Data.Files}}
+  <div class="files">
+    {{range .Data.Files}}
+    <a class="file" href="{{p "/messages/"}}{{$m.ID}}/attachments/{{.Index}}">
+      <svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/></svg>
+      <span><b>{{.Filename}}</b><small>{{.ContentType}} · {{bytes .Size}}</small></span>
+    </a>
+    {{end}}
+  </div>
+  {{end}}
+</section>
+
+<section class="card">
+  <div class="tabs" role="tablist">
+    {{if $m.HTML}}<button type="button" class="tab active" data-tab="html">HTML</button>{{end}}
+    <button type="button" class="tab{{if not $m.HTML}} active{{end}}" data-tab="text">Văn bản</button>
+    <button type="button" class="tab" data-tab="source">Mã nguồn</button>
+  </div>
+  {{if $m.HTML}}
+  <div class="tab-panel" data-panel="html">
+    <div class="mail-frame"><iframe id="mail-frame" title="Nội dung thư" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" srcdoc="{{$m.HTML}}"></iframe></div>
+  </div>
+  {{end}}
+  <div class="tab-panel" data-panel="text"{{if $m.HTML}} hidden{{end}}>
+    <pre class="mail-text">{{if $m.Text}}{{$m.Text}}{{else}}(Thư không có phần văn bản){{end}}</pre>
+  </div>
+  <div class="tab-panel" data-panel="source" hidden>
+    {{if .Data.SourceCut}}<p class="muted small">Chỉ hiển thị 512 KB đầu. <a href="{{p "/messages/"}}{{$m.ID}}/raw">Tải .eml</a> để xem đầy đủ.</p>{{end}}
+    <pre class="mail-source">{{.Data.Source}}</pre>
+  </div>
+</section>
+{{end}}

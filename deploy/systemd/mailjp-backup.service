@@ -1,0 +1,8 @@
+[Unit]
+Description=Sao lưu DB mail-jp.net
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash /opt/mail-jp-net/deploy/ops.sh backup

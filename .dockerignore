@@ -1,0 +1,8 @@
+.git
+.github
+docs
+deploy/data
+deploy/.env
+bin
+*.db
+*.db-*

@@ -1,0 +1,42 @@
+{{define "content"}}
+{{$d := .Data}}
+<section class="card">
+  <form class="filter-bar" method="get" action="{{p "/messages"}}">
+    <label>Tìm kiếm<input type="search" name="q" value="{{$d.Query}}" placeholder="Địa chỉ, người gửi, tiêu đề"></label>
+    <label>Hộp thư<input type="text" name="mailbox" value="{{$d.Mailbox}}" placeholder="abc@…" list="mb-hint"></label>
+    <label>Từ ngày<input type="date" name="from" value="{{$d.From}}"></label>
+    <label>Đến ngày<input type="date" name="to" value="{{$d.To}}"></label>
+    <div class="filter-actions">
+      <button type="submit" class="btn primary">Lọc</button>
+      {{if $d.Filtered}}<a class="btn ghost" href="{{p "/messages"}}">Bỏ lọc</a>{{end}}
+    </div>
+  </form>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2>{{if $d.Mailbox}}Thư của <span class="accent">{{$d.Mailbox}}</span>{{else}}Tất cả thư{{end}}</h2>
+      <p class="muted small">{{num $d.Pager.Total}} thư{{if $d.Filtered}} khớp bộ lọc{{end}} · mới nhất trước</p>
+    </div>
+    {{if and $d.Mailbox $d.List}}
+    <form method="post" action="{{p "/mailboxes/delete"}}" data-confirm="Xoá toàn bộ thư của {{$d.Mailbox}}? Không thể khôi phục.">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}">
+      <input type="hidden" name="mailbox" value="{{$d.Mailbox}}">
+      <button type="submit" class="btn danger-ghost sm">Xoá cả hộp thư</button>
+    </form>
+    {{end}}
+  </div>
+  {{if $d.List}}
+  <div class="table-wrap">
+  <table class="table messages">
+    <thead><tr><th>Thời gian</th><th>Hộp thư</th><th>Người gửi</th><th>Tiêu đề</th><th class="num">Kích thước</th></tr></thead>
+    <tbody>{{range $d.List}}{{template "msgrow" .}}{{end}}</tbody>
+  </table>
+  </div>
+  {{template "pager" $d.Pager}}
+  {{else}}
+  <div class="empty-state"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg><p>Không có thư nào{{if $d.Filtered}} khớp bộ lọc{{end}}.</p></div>
+  {{end}}
+</section>
+{{end}}
