@@ -157,7 +157,7 @@ func wire(ctx context.Context, cfg *config.Config, log *slog.Logger, database *d
 		Keys: keys, Auth: admin.NewAuth(cfg.SessionSecret, pwHash, cfg.CookieSecure, cfg.AdminPath),
 		Domains: domains, IP: ip, Loc: cfg.Location, Retention: cfg.MailRetention, MaxWait: cfg.MaxWait,
 		APIAllow: cfg.AdminAPIAllow, SMTPHost: cfg.SMTPHostname, Reserved: cfg.Reserved,
-		Captcha: cfg.CaptchaMode(), CaptchaSiteKey: cfg.RecaptchaSiteKey, Started: time.Now(), Log: log,
+		Captcha: cfg.CaptchaMode(), CaptchaSiteKey: cfg.RecaptchaSiteKey, CaptchaVersion: cfg.RecaptchaVersion, Started: time.Now(), Log: log,
 	}
 	if err := adm.Init(); err != nil {
 		return nil, err

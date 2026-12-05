@@ -37,7 +37,7 @@ type env struct {
 	smtpA string
 }
 
-func newEnv(t *testing.T) *env {
+func newEnv(t *testing.T, opts ...func(*config.Config)) *env {
 	t.Helper()
 	hash, err := bcrypt.GenerateFromPassword([]byte(testPassword), bcrypt.MinCost)
 	if err != nil {
@@ -53,6 +53,9 @@ func newEnv(t *testing.T) *env {
 		MaxMessageBytes: 1 << 20, MaxSMTPConn: 20, MaxRecipients: 10, MaxPerMailbox: 100, MaxDBBytes: 1 << 30,
 		MaxWait: 5 * time.Second, TokenTTL: time.Hour, AccessPerMinute: 6, MailboxesPerHour: 20, APIPerMinute: 600,
 		RealIPHeader: "X-Forwarded-For", Location: loc, CookieSecure: false,
+	}
+	for _, o := range opts {
+		o(cfg)
 	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	a, err := newApp(context.Background(), cfg, log)
@@ -496,7 +499,7 @@ func TestMultiDomain(t *testing.T) {
 			"Thư nhận theo domain", "@mail-jp.net", "@flashmail.pro", "data-domains=",
 		},
 		"/admin/stats/day/" + now.Format("2006-01-02"): {"Thư nhận theo domain"},
-		"/admin/settings": {"<code>admin@</code>", "<code>@mail-jp.net</code>", "Google reCAPTCHA"},
+		"/admin/settings": {"<code>admin@</code>", "<code>@mail-jp.net</code>", "Google reCAPTCHA", "Tắt (chưa đặt"},
 		"/admin/api-docs": {"abc@mail-jp.net", "invalid_domain"},
 	}
 	for path, wants := range checks {
@@ -580,5 +583,32 @@ func TestRetentionCleanup(t *testing.T) {
 	}
 	if len(list) != 1 || list[0].Subject != "mới" {
 		t.Errorf("sau khi dọn: %+v", list)
+	}
+}
+
+// TestSettingsCaptcha: trang Cài đặt cho biết chế độ reCAPTCHA, loại khoá cần dùng
+// và site key, để đối chiếu khi Google báo "Invalid key type".
+func TestSettingsCaptcha(t *testing.T) {
+	for _, tc := range []struct{ version, want, hint string }{
+		{"v2", "Hộp kiểm Tôi không phải là người máy", "<i>Invalid key type</i>"},
+		{"v3", "Dựa trên điểm số (v3)", "Console (F12)"},
+	} {
+		e := newEnv(t, func(c *config.Config) {
+			c.RecaptchaVersion, c.RecaptchaSiteKey, c.RecaptchaSecretKey, c.RecaptchaMinScore = tc.version, "6Lc<site>&key", "secret", 0.5
+		})
+		var body string
+		if code := e.do(e.login(), "GET", "/admin/settings", nil, "", &body); code != 200 {
+			t.Fatalf("%s: settings %d", tc.version, code)
+		}
+		for _, w := range []string{tc.want, tc.hint, "<code>6Lc&lt;site&gt;&amp;key</code>"} {
+			if !strings.Contains(body, w) {
+				t.Errorf("%s: thiếu %q", tc.version, w)
+			}
+		}
+		var home string
+		e.do(nil, "GET", "/", nil, "", &home)
+		if !strings.Contains(home, `data-captcha-version="`+tc.version+`"`) {
+			t.Errorf("%s: trang chủ không mang đúng chế độ captcha", tc.version)
+		}
 	}
 }

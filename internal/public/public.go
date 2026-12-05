@@ -229,10 +229,12 @@ func (h *Handler) postAccess(w http.ResponseWriter, r *http.Request) {
 			h.Log.Error("không xác minh được captcha", "err", err)
 			httpx.Error(w, http.StatusServiceUnavailable, "captcha_unavailable")
 		case errors.Is(err, captcha.ErrConfig):
-			h.Log.Error("Google từ chối RECAPTCHA_SECRET_KEY: kiểm tra khoá bí mật có đúng và cùng cặp với RECAPTCHA_SITE_KEY", "err", err)
+			h.Log.Error("Google từ chối RECAPTCHA_SECRET_KEY: khoá bí mật sai, hãy chép lại Khóa bí mật của đúng khoá đang dùng làm RECAPTCHA_SITE_KEY", "err", err)
 			httpx.Error(w, http.StatusServiceUnavailable, "captcha_unavailable")
 		default:
 			h.Counters.Blocked()
+			// invalid-input-response ở MỌI lượt thường là khoá bí mật của một khoá khác
+			// (không cùng cặp với RECAPTCHA_SITE_KEY).
 			h.Log.Info("captcha sai", "ip", ip, "err", err)
 			httpx.Error(w, http.StatusBadRequest, "captcha_failed")
 		}

@@ -57,9 +57,9 @@ type Handler struct {
 	Reserved  []string // tên hộp thư dành riêng (người dùng không mở được)
 	// Captcha mô tả chế độ reCAPTCHA (config.CaptchaMode), CaptchaSiteKey là site key
 	// công khai — hiện ở trang Cài đặt để đối chiếu với khoá trên Google.
-	Captcha, CaptchaSiteKey string
-	Started                 time.Time
-	Log                     *slog.Logger
+	Captcha, CaptchaSiteKey, CaptchaVersion string
+	Started                                 time.Time
+	Log                                     *slog.Logger
 
 	pages map[string]*template.Template
 }

@@ -346,8 +346,24 @@
     });
     return ready.then(function () {
       if (CFG.captchaVersion === 'v3') {
+        // v3 không có ô captcha (huy hiệu Google bị ẩn) nên lỗi khoá không hiện trên
+        // trang: ghi ra Console cho chủ trang và báo người dùng thay vì treo nút.
         return new Promise(function (res, rej) {
-          grecaptcha.ready(function () { grecaptcha.execute(CFG.captchaKey, { action: 'access' }).then(res, rej); });
+          var timer = setTimeout(function () { fail('quá 15 giây không có token'); }, 15000);
+          function fail(e) {
+            clearTimeout(timer);
+            if (window.console) console.error('reCAPTCHA v3 lỗi:', e, '— RECAPTCHA_VERSION=v3 cần khoá loại "Dựa trên điểm số (v3)" có tên miền này.');
+            rej(new Error('captcha-load'));
+          }
+          grecaptcha.ready(function () {
+            try {
+              grecaptcha.execute(CFG.captchaKey, { action: 'access' }).then(function (tok) {
+                if (!tok) return fail('token rỗng');
+                clearTimeout(timer);
+                res(tok);
+              }, fail);
+            } catch (e) { fail(e); }
+          });
         });
       }
       var tok = grecaptcha.getResponse(captcha.widget);

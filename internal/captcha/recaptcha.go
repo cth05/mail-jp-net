@@ -19,8 +19,9 @@ var (
 	ErrMissing     = errors.New("captcha: thiếu token")
 	ErrFailed      = errors.New("captcha: xác minh thất bại")
 	ErrUnavailable = errors.New("captcha: không gọi được Google")
-	// ErrConfig: Google từ chối khoá bí mật — lỗi cấu hình của máy chủ, không phải
-	// lỗi của người dùng (RECAPTCHA_SECRET_KEY sai hoặc không cùng cặp với site key).
+	// ErrConfig: Google không nhận ra khoá bí mật (RECAPTCHA_SECRET_KEY sai hoặc
+	// thiếu) — lỗi cấu hình của máy chủ, không phải lỗi của người dùng. Khoá bí mật
+	// hợp lệ nhưng của một khoá khác thì Google báo invalid-input-response (ErrFailed).
 	ErrConfig = errors.New("captcha: Google từ chối RECAPTCHA_SECRET_KEY")
 )
 

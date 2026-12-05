@@ -199,7 +199,7 @@ reCAPTCHA chặn bot dò hàng loạt hộp thư ở nút **Truy cập**.
    | *Dựa trên điểm số (v3)* | `v3` | Không có ô tích, chỉ có dòng chữ nhỏ về Google |
 
    - Đừng chọn *Huy hiệu reCAPTCHA vô hình* (v2 vô hình) hoặc *Android*: ứng dụng không hỗ trợ.
-   - Sai loại (ví dụ khoá v3 nhưng `.env` để `v2`) thì ô captcha hiện **`ERROR for site owner: Invalid key type`**. Cách sửa ở mục 6.1.
+   - Sai loại (ví dụ khoá v3 nhưng `.env` để `v2`) thì ô captcha hiện **`ERROR for site owner: Invalid key type`**. Ở chế độ `v3` không có ô captcha nên lỗi không hiện trên trang (xem mục 6.1).
 4. **Tên miền**: `mail-jp.net` (thêm `localhost` nếu muốn thử trên máy).
 5. Bấm **Gửi**, sau đó sao chép:
    - **Khóa trang web** (site key) → `RECAPTCHA_SITE_KEY`
@@ -213,13 +213,22 @@ reCAPTCHA chặn bot dò hàng loạt hộp thư ở nút **Truy cập**.
 
 ### 6.1. Lỗi reCAPTCHA thường gặp
 
-Ô captcha trên trang chủ hiện chữ đỏ *ERROR for site owner: …*:
+**Chế độ `v2`**: lỗi cấu hình hiện bằng chữ đỏ *ERROR for site owner: …* ngay trong ô captcha trên trang chủ.
 
 | Thông báo | Nguyên nhân | Cách sửa |
 |---|---|---|
 | `Invalid key type` | Loại khoá trên Google khác `RECAPTCHA_VERSION` | Xem loại khoá (bên dưới), sửa `RECAPTCHA_VERSION` cho khớp; nếu là khoá *v2 vô hình* thì tạo khoá mới loại *Hộp kiểm* |
 | `Invalid domain for site key` | `mail-jp.net` chưa có trong danh sách tên miền của khoá | Thêm `mail-jp.net` vào mục *Tên miền* của khoá, đợi vài phút |
 | `Invalid site key` | `RECAPTCHA_SITE_KEY` sai, thiếu ký tự, hoặc dán nhầm khoá bí mật | Sao chép lại **Khóa trang web** |
+
+**Chế độ `v3`**: không có ô captcha và huy hiệu của Google được ẩn, nên các lỗi trên **không hiện trên trang**. Dấu hiệu: bấm **Truy cập** báo lỗi captcha (*"Không tải được Google reCAPTCHA…"* hoặc *"Xác minh captcha không thành công"*), và Console của trình duyệt (F12) có lỗi của reCAPTCHA (ví dụ `reCAPTCHA v3 lỗi: …` hoặc `Invalid key type`). Vì vậy đừng coi việc trang không báo lỗi là đã sửa xong: hãy thử bấm **Truy cập**.
+
+Lỗi về khoá bí mật (chung cho cả hai chế độ, ô captcha vẫn hiện bình thường):
+
+| Hiện tượng | Nguyên nhân | Cách sửa |
+|---|---|---|
+| Bấm **Truy cập** báo *"Không kết nối được dịch vụ captcha"*, log có `Google từ chối RECAPTCHA_SECRET_KEY` | Khoá bí mật sai (Google không nhận ra) | Chép lại **Khóa bí mật** của đúng khoá đang dùng |
+| Lần nào bấm **Truy cập** cũng báo *"Xác minh captcha không thành công"*, log có `captcha sai` kèm `invalid-input-response` | Khoá bí mật là của một khoá khác, không cùng cặp với site key | Chép cả **Khóa trang web** và **Khóa bí mật** từ cùng một khoá |
 
 Xem loại của khoá đang dùng: mở <https://www.google.com/recaptcha/admin>, chọn trang `mail-jp.net`, bấm biểu tượng **Cài đặt** (bánh răng). Dòng *Loại reCAPTCHA* ghi *v2 Hộp kiểm*, *v2 Vô hình* hoặc *v3*. Nếu khoá được quản lý trong Google Cloud Console (*Security → reCAPTCHA*): khoá *dựa trên điểm số* là `v3`, khoá *thử thách hộp kiểm* là `v2`. Không đổi được loại của một khoá đã tạo; muốn loại khác thì tạo khoá mới.
 
@@ -230,10 +239,12 @@ Sửa `.env` xong, áp dụng bằng:
 ```bash
 cd /opt/mail-jp-net/deploy
 docker compose up -d app        # tạo lại container với .env mới ("restart" KHÔNG đọc lại .env)
-./ops.sh logs app 20 | grep recaptcha
+./ops.sh logs app 20 | grep -i recaptcha
 ```
 
-Rồi tải lại trang chủ (Ctrl+F5). Nếu ô captcha đã hiện bình thường mà bấm **Truy cập** vẫn báo *"Không kết nối được dịch vụ captcha"* và log có `Google từ chối RECAPTCHA_SECRET_KEY`, thì khoá bí mật sai hoặc không cùng cặp với site key.
+Cài theo Phụ lục B (systemd): sửa `/etc/mailjp/mailjp.env`, rồi `systemctl restart mailjp && journalctl -u mailjp -n 20 | grep -i recaptcha`.
+
+Kết quả phải có dòng `"recaptcha":"v2 — …"` (hoặc `v3 — …`). Nếu thấy `lỗi: RECAPTCHA_…` thì giá trị trong `.env` không hợp lệ (dòng lỗi ghi rõ lý do) và app chưa chạy. Cuối cùng tải lại trang chủ (Ctrl+F5) và thử bấm **Truy cập**.
 
 ## 7. Tạo file cấu hình .env
 
@@ -316,7 +327,7 @@ docker compose logs -f app                  # Ctrl+C để thoát
 Log khởi động đúng sẽ có dòng:
 
 ```
-{"level":"INFO","msg":"mailjp đã khởi động","smtp":":25","http":":8080","domains":["flashmail.pro","mail-jp.net"],"retention":"168h0m0s",...}
+{"level":"INFO","msg":"mailjp đã khởi động","smtp":":25","http":":8080","domains":["flashmail.pro","mail-jp.net"],"recaptcha":"v2 — cần khoá loại “Thử thách (v2) → Hộp kiểm Tôi không phải là người máy”",...}
 ```
 
 Caddy cần khoảng 10–60 giây để lấy chứng chỉ HTTPS lần đầu (`docker compose logs caddy`).
@@ -479,6 +490,8 @@ Trang chủ tự hiện ô chọn domain khi có từ hai domain trở lên; tra
 | Bị chặn ghi dù đã `chown` (SELinux) | Thiếu nhãn `:Z` hoặc nhãn hỏng | `ausearch -m avc -ts recent`; `chcon -Rt container_file_t deploy/data` |
 | Ô captcha báo *ERROR for site owner: Invalid key type* | Loại khoá Google khác `RECAPTCHA_VERSION` | Mục 6.1 |
 | Người dùng thấy *"Không kết nối được dịch vụ captcha"* | VPS không gọi được `www.google.com`, hoặc khoá bí mật sai (log có `Google từ chối RECAPTCHA_SECRET_KEY`) | `curl -I https://www.google.com` trên VPS; mục 6.1 |
+| Người dùng luôn thấy *"Xác minh captcha không thành công"* | Khoá bí mật không cùng cặp với site key (log `captcha sai` có `invalid-input-response`), hoặc điểm v3 thấp hơn `RECAPTCHA_MIN_SCORE` | Mục 6.1 |
+| Chế độ `v3`: bấm **Truy cập** báo *"Không tải được Google reCAPTCHA"* | Khoá không phải loại v3, sai tên miền, hoặc trình chặn quảng cáo | Console (F12) của trình duyệt; xem loại khoá ở mục 6.1 |
 | Người dùng thấy *"Bạn thao tác quá nhanh…"* hoặc *"Bạn đã mở quá nhiều hộp thư khác nhau…"* | Rate limit theo IP (chống quét) | Tăng `ACCESS_PER_MINUTE` / `MAILBOXES_PER_HOUR` nếu nhiều người dùng chung IP |
 | Mọi người bị coi là cùng một IP | Đứng sau proxy/CDN khác | Xem [Phụ lục A](#phụ-lục-a-dùng-cloudflare) |
 | Quên mật khẩu admin | | Mục 10.5 |
@@ -527,7 +540,7 @@ restorecon -v /usr/local/bin/mailjp
 useradd --system --no-create-home --shell /sbin/nologin mailjp
 mkdir -p /etc/mailjp
 cp /opt/mail-jp-net/deploy/.env.example /etc/mailjp/mailjp.env
-vi /etc/mailjp/mailjp.env                 # điền như mục 7.2
+vi /etc/mailjp/mailjp.env                 # điền như mục 7.2, nhưng KHÔNG để chú thích "# …" ở cuối dòng giá trị
 chown root:mailjp /etc/mailjp/mailjp.env && chmod 640 /etc/mailjp/mailjp.env
 
 cp /opt/mail-jp-net/deploy/systemd/mailjp.service /etc/systemd/system/
@@ -536,6 +549,8 @@ systemctl enable --now mailjp
 systemctl status mailjp
 journalctl -u mailjp -f
 ```
+
+> systemd (`EnvironmentFile=`) chỉ bỏ qua dòng **bắt đầu** bằng `#`; phần `# …` ở cuối một dòng giá trị (như các ví dụ ở mục 7.2) sẽ bị tính vào giá trị. Xoá các chú thích cuối dòng đó khi điền `mailjp.env`.
 
 Dịch vụ nghe cổng 25 (nhờ `CAP_NET_BIND_SERVICE`, không cần root) và `127.0.0.1:8080`. Dữ liệu nằm ở `/var/lib/mailjp/mailjp.db`. Tạo hash mật khẩu bằng `mailjp hash-password`.
 
