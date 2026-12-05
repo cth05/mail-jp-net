@@ -76,6 +76,8 @@ type Handler struct {
 func New(o Options) (*Handler, error) {
 	t, err := template.New("").Funcs(template.FuncMap{
 		"asset": func(name string) string { return "/static/" + name + "?v=" + assetVersion },
+		// tách tên ở tiêu đề theo dấu "-" để giãn khoảng hai bên dấu (MAIL - JP.NET)
+		"splitDash": func(s string) []string { return strings.Split(s, "-") },
 	}).ParseFS(templateFS, "templates/index.html")
 	if err != nil {
 		return nil, err

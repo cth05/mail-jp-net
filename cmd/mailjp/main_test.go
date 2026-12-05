@@ -558,7 +558,7 @@ func TestMultiDomain(t *testing.T) {
 	var home string
 	e.do(nil, "GET", "/", nil, "", &home)
 	for _, w := range []string{"@flashmail.pro, @mail-jp.net", `placeholder="example@flashmail.pro / mail-jp.net"`,
-		`<span class="bh-line">mail-jp.net</span><span class="bh-amp">&amp;</span><span class="bh-line">flashmail.pro</span>`, "data-reserved="} {
+		`<span class="bh-line">mail<span class="bh-dash">-</span>jp.net</span><span class="bh-amp">&amp;</span><span class="bh-line">flashmail.pro</span>`, "data-reserved="} {
 		if !strings.Contains(home, w) {
 			t.Errorf("trang chủ thiếu %q", w)
 		}

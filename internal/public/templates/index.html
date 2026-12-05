@@ -49,7 +49,7 @@
   <!-- ======================= TRANG CHỦ ======================= -->
   <section id="view-home" class="view view-home">
     <div class="hero">
-      <h1 class="brand-hero">{{range $i, $n := .HeroNames}}{{if $i}}<span class="bh-amp">&amp;</span>{{end}}<span class="bh-line">{{$n}}</span>{{end}}</h1>
+      <h1 class="brand-hero">{{range $i, $n := .HeroNames}}{{if $i}}<span class="bh-amp">&amp;</span>{{end}}<span class="bh-line">{{range $j, $p := splitDash $n}}{{if $j}}<span class="bh-dash">-</span>{{end}}{{$p}}{{end}}</span>{{end}}</h1>
       <p class="hero-tagline" lang="ja">日本に本社がある老舗のメールシステム</p>
 
       <form id="access-form" class="access-card" novalidate autocomplete="off">
