@@ -522,7 +522,9 @@ func TestMultiDomain(t *testing.T) {
 		{"/admin/messages?mailbox=an&domain=mail-jp.net", "Cho an ở mail-jp.net", "Cho an ở flashmail.pro", "mail-jp.net"},
 		{"/admin/messages?mailbox=an&domain=flashmail.pro", "Cho an ở flashmail.pro", "Cho an ở mail-jp.net", "flashmail.pro"},
 		{"/admin/messages?mailbox=an%40mail-jp.net&domain=flashmail.pro", "Cho an ở mail-jp.net", "Cho an ở flashmail.pro", "mail-jp.net"},
-		{"/admin/messages?mailbox=an", "Cho an ở flashmail.pro", "Cho an ở mail-jp.net", ""},
+		{"/admin/messages?mailbox=an", "Cho an ở flashmail.pro", "Cho an ở mail-jp.net", "flashmail.pro"},
+		// Ô hộp thư hiện lại phần tên: đổi ô domain rồi lọc lại sẽ ghép với domain mới.
+		{"/admin/messages?mailbox=an&domain=mail-jp.net", `name="mailbox" value="an"`, `type="text" name="mailbox" value="an@`, "mail-jp.net"},
 	} {
 		body = ""
 		e.do(c, "GET", tc.path, nil, "", &body)

@@ -450,6 +450,7 @@ func (h *Handler) mailboxDelete(w http.ResponseWriter, r *http.Request) {
 
 type messagesData struct {
 	Query, Mailbox, From, To string
+	MailboxInput             string   // giá trị hiện trong ô hộp thư (chỉ phần tên khi khớp ô domain)
 	Domain                   string   // domain đang lọc
 	DomainOpts               []string // lựa chọn của ô lọc domain
 	List                     []db.Summary
@@ -462,21 +463,23 @@ func (h *Handler) messagesPage(w http.ResponseWriter, r *http.Request) {
 	d := messagesData{Query: strings.TrimSpace(q.Get("q")), From: q.Get("from"), To: q.Get("to"), Domain: domainFilter(r)}
 	d.DomainOpts = domainOptions(h.Domains, d.Domain)
 	f := db.Filter{Query: d.Query, Domain: d.Domain, Limit: perPage}
-	if mb := strings.TrimSpace(q.Get("mailbox")); mb != "" {
+	if raw := strings.TrimSpace(q.Get("mailbox")); raw != "" {
+		mb := raw
 		// Chỉ ghi phần tên + đã chọn domain → ghép với domain đó (không lấy domain mặc định).
 		if !strings.Contains(mb, "@") && d.Domain != "" {
 			mb += "@" + d.Domain
 		}
 		if addr, ok, _ := h.Domains.ParseAllowed(mb); ok {
+			// Ô domain luôn theo domain của hộp thư đang lọc (không AND hai điều kiện
+			// mâu thuẫn ra 0 thư) và ô hộp thư chỉ hiện phần tên: đổi ô domain rồi
+			// lọc lại sẽ ghép tên với domain mới thay vì bị địa chỉ cũ ghi đè.
+			dom := db.MailboxDomain(addr)
 			d.Mailbox, f.Mailbox = addr, addr
-			// Địa chỉ đầy đủ cụ thể hơn bộ lọc domain: để ô chọn domain khớp với nó
-			// thay vì AND hai điều kiện mâu thuẫn (luôn ra 0 thư).
-			if dom := db.MailboxDomain(addr); d.Domain != "" && dom != d.Domain {
-				d.Domain, f.Domain = dom, dom
-				d.DomainOpts = domainOptions(h.Domains, dom)
-			}
+			d.Domain, f.Domain = dom, dom
+			d.DomainOpts = domainOptions(h.Domains, dom)
+			d.MailboxInput = strings.TrimSuffix(addr, "@"+dom)
 		} else {
-			d.Mailbox, f.Mailbox = mb, mb
+			d.Mailbox, f.Mailbox, d.MailboxInput = mb, mb, raw
 		}
 	}
 	if t, err := time.ParseInLocation(stats.DayFormat, d.From, h.Loc); err == nil {
@@ -607,6 +610,7 @@ type apiDocsData struct {
 	Domain    string   // domain mặc định (đầu tiên) — dùng khi chỉ nhập phần tên
 	Domains   []string // mọi domain nhận
 	Alt       string   // một domain khác domain mặc định để làm ví dụ (rỗng nếu chỉ có một)
+	StatsEx   []string // 1–2 domain cho ví dụ thống kê, sắp theo tên như API trả về
 	MaxWait   int
 	Retention int
 	Allow     []string
@@ -618,6 +622,8 @@ func (h *Handler) apiDocsPage(w http.ResponseWriter, r *http.Request) {
 	if len(h.Domains) > 1 {
 		d.Alt = h.Domains[1]
 	}
+	d.StatsEx = slices.Clone(h.Domains[:min(2, len(h.Domains))])
+	slices.Sort(d.StatsEx)
 	for _, p := range h.APIAllow {
 		d.Allow = append(d.Allow, p.String())
 	}

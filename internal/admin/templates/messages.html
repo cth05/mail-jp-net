@@ -3,7 +3,7 @@
 <section class="card">
   <form class="filter-bar{{if gt (len $d.DomainOpts) 1}} has-domain{{end}}" method="get" action="{{p "/messages"}}">
     <label>Tìm kiếm<input type="search" name="q" value="{{$d.Query}}" placeholder="Địa chỉ, người gửi, tiêu đề"></label>
-    <label>Hộp thư<input type="text" name="mailbox" value="{{$d.Mailbox}}" placeholder="abc@…" list="mb-hint"></label>
+    <label>Hộp thư<input type="text" name="mailbox" value="{{$d.MailboxInput}}" placeholder="abc@…" list="mb-hint"></label>
     {{if gt (len $d.DomainOpts) 1}}<label>Domain nhận<select name="domain"><option value="">Tất cả domain</option>{{range $d.DomainOpts}}<option value="{{.}}"{{if eq . $d.Domain}} selected{{end}}>@{{.}}</option>{{end}}</select></label>{{end}}
     <label>Từ ngày<input type="date" name="from" value="{{$d.From}}"></label>
     <label>Đến ngày<input type="date" name="to" value="{{$d.To}}"></label>

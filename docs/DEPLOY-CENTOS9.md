@@ -461,6 +461,7 @@ Trang chủ tự hiện ô chọn domain khi có từ hai domain trở lên; tra
   - Có bản ghi bật proxy (đám mây cam): Cloudflare cần Universal SSL để phục vụ HTTPS nên **không tắt được**. Khi đó `RESERVED_MAILBOXES` là lớp bảo vệ duy nhất, đừng tắt hoặc bớt các tên `admin`, `administrator`, `webmaster`, `hostmaster`, `postmaster`.
 - `mail-jp.net`: khuyến nghị **DNS only**. Caddy tự lấy chứng chỉ, IP người dùng chính xác.
 - Nếu muốn bật proxy (đám mây cam) cho `mail-jp.net`:
+  0. Nếu đã tắt Universal SSL ở trên: bật lại (**SSL/TLS → Edge Certificates → Enable Universal SSL**) và đợi chứng chỉ biên ở trạng thái *Active* rồi mới bật proxy, nếu không HTTPS sẽ lỗi ở Cloudflare. Từ lúc này `RESERVED_MAILBOXES` là lớp bảo vệ duy nhất cho `mail-jp.net` (xem ghi chú CAA ở trên).
   1. Cloudflare → SSL/TLS → chế độ **Full (strict)**.
   2. Thêm vào khối `{ }` đầu `Caddyfile` để Caddy chỉ tin header IP từ Cloudflare (lấy danh sách mới nhất tại <https://www.cloudflare.com/ips/>):
      ```
