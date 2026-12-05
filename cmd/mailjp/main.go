@@ -1,5 +1,6 @@
-// Lệnh mailjp: một file chạy duy nhất gồm SMTP server nhận mail cho
-// flashmail.pro, trang người dùng, trang quản trị và REST API ẩn cho admin.
+// Lệnh mailjp: một file chạy duy nhất gồm SMTP server nhận mail cho các domain
+// trong MAIL_DOMAINS (flashmail.pro, mail-jp.net), trang người dùng, trang quản
+// trị và REST API ẩn cho admin.
 //
 //	mailjp                  chạy server (mặc định)
 //	mailjp hash-password    đọc mật khẩu từ stdin, in ra bcrypt hash
@@ -135,7 +136,7 @@ func wire(ctx context.Context, cfg *config.Config, log *slog.Logger, database *d
 
 	mux := http.NewServeMux()
 	pub, err := public.New(public.Options{
-		DB: database, Hub: hb, Domains: domains, Counters: counters, IP: ip, Log: log,
+		DB: database, Hub: hb, Domains: domains, Reserved: cfg.Reserved, Counters: counters, IP: ip, Log: log,
 		Captcha:  &captcha.Verifier{Secret: cfg.RecaptchaSecretKey, Version: cfg.RecaptchaVersion, MinScore: cfg.RecaptchaMinScore},
 		Tokens:   public.NewTokens(cfg.SessionSecret, cfg.TokenTTL),
 		SiteName: cfg.SiteName, RecaptchaSiteKey: cfg.RecaptchaSiteKey, RecaptchaVersion: cfg.RecaptchaVersion,
@@ -154,7 +155,7 @@ func wire(ctx context.Context, cfg *config.Config, log *slog.Logger, database *d
 		Path: cfg.AdminPath, SiteName: cfg.SiteName, SiteURL: cfg.SiteURL, DB: database, Hub: hb, Stats: statsSvc,
 		Keys: keys, Auth: admin.NewAuth(cfg.SessionSecret, pwHash, cfg.CookieSecure, cfg.AdminPath),
 		Domains: domains, IP: ip, Loc: cfg.Location, Retention: cfg.MailRetention, MaxWait: cfg.MaxWait,
-		APIAllow: cfg.AdminAPIAllow, SMTPHost: cfg.SMTPHostname, Started: time.Now(), Log: log,
+		APIAllow: cfg.AdminAPIAllow, SMTPHost: cfg.SMTPHostname, Reserved: cfg.Reserved, Started: time.Now(), Log: log,
 	}
 	if err := adm.Init(); err != nil {
 		return nil, err

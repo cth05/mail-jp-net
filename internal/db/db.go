@@ -136,6 +136,15 @@ var migrations = []string{
 		key   TEXT PRIMARY KEY,
 		value TEXT NOT NULL
 	);`,
+	// 2: thống kê thư nhận theo từng domain nhận (flashmail.pro, mail-jp.net…), giữ
+	// lại sau khi thư bị dọn. Chỉ đếm từ lúc nâng cấp; dữ liệu cũ không tách được.
+	`CREATE TABLE stats_domain_daily (
+		day      TEXT    NOT NULL,
+		domain   TEXT    NOT NULL,
+		received INTEGER NOT NULL DEFAULT 0,
+		bytes    INTEGER NOT NULL DEFAULT 0,
+		PRIMARY KEY (day, domain)
+	) WITHOUT ROWID;`,
 }
 
 func (d *DB) migrate(ctx context.Context) error {

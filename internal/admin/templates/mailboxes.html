@@ -2,11 +2,12 @@
 {{$d := .Data}}
 <section class="card">
   <div class="card-head">
-    <div><h2>Hộp thư đang có thư</h2><p class="muted small">{{num $d.Pager.Total}} hộp thư · sắp xếp theo thư nhận gần nhất</p></div>
+    <div><h2>Hộp thư đang có thư{{if $d.Domain}} <span class="accent">@{{$d.Domain}}</span>{{end}}</h2><p class="muted small">{{num $d.Pager.Total}} hộp thư · sắp xếp theo thư nhận gần nhất</p></div>
     <form class="filter" method="get" action="{{p "/mailboxes"}}">
       <input type="search" name="q" value="{{$d.Query}}" placeholder="Lọc theo địa chỉ…">
+      {{if gt (len $d.DomainOpts) 1}}<select name="domain" aria-label="Domain nhận"><option value="">Tất cả domain</option>{{range $d.DomainOpts}}<option value="{{.}}"{{if eq . $d.Domain}} selected{{end}}>@{{.}}</option>{{end}}</select>{{end}}
       <button type="submit" class="btn primary sm">Lọc</button>
-      {{if $d.Query}}<a class="btn ghost sm" href="{{p "/mailboxes"}}">Bỏ lọc</a>{{end}}
+      {{if or $d.Query $d.Domain}}<a class="btn ghost sm" href="{{p "/mailboxes"}}">Bỏ lọc</a>{{end}}
     </form>
   </div>
   {{if $d.List}}
@@ -36,7 +37,7 @@
   </div>
   {{template "pager" $d.Pager}}
   {{else}}
-  <div class="empty-state"><svg viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/></svg><p>{{if $d.Query}}Không có hộp thư nào khớp “{{$d.Query}}”.{{else}}Chưa có hộp thư nào nhận được thư.{{end}}</p></div>
+  <div class="empty-state"><svg viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/></svg><p>{{if or $d.Query $d.Domain}}Không có hộp thư nào khớp bộ lọc.{{else}}Chưa có hộp thư nào nhận được thư.{{end}}</p></div>
   {{end}}
 </section>
 {{end}}

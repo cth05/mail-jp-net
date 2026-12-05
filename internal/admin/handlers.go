@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -15,6 +17,7 @@ import (
 	"mailjp/internal/adminapi"
 	"mailjp/internal/db"
 	"mailjp/internal/httpx"
+	"mailjp/internal/mailaddr"
 	"mailjp/internal/public"
 	"mailjp/internal/stats"
 )
@@ -172,7 +175,7 @@ func (h *Handler) statsJSON(w http.ResponseWriter, r *http.Request) {
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
 		"period": period, "tiles": t, "series": series, "hourly": hourly,
-		"topMailboxes": topMb, "topSenders": topSend, "recent": recent, "now": now.Unix(),
+		"topMailboxes": topMb, "topSenders": topSend, "recent": recent, "now": now.Unix(), "domains": h.Domains,
 	})
 }
 
@@ -194,6 +197,133 @@ type statsDetailData struct {
 	Messages    []db.Summary
 	Purged      bool // khoảng thời gian đã quá hạn lưu trữ, thư đã bị dọn
 	Retention   int
+	Rows        []partRow   // các dòng của bảng chi tiết (Parts kèm số thư theo domain)
+	MultiDomain bool        // có hơn một domain nhận → hiện thống kê theo domain
+	DomainRows  []domainRow // tổng thư nhận theo domain trong khoảng này
+	DomainCols  []domainCol // cột theo domain của bảng chi tiết (chỉ tuần/tháng)
+	ShowOther   bool        // bảng chi tiết có cột "Khác"
+	DomainsJSON string      // domain cho biểu đồ cột chồng (rỗng = biểu đồ một màu)
+}
+
+// maxDomainSeries là số domain (theo thứ tự cấu hình) có màu riêng trên biểu đồ;
+// domain thứ ba trở đi và thư chưa phân loại gộp vào nhóm "Khác" màu xám.
+// Giữ khớp với MAX_DOM trong static/dashboard.js.
+const maxDomainSeries = 2
+
+// domainSlot trả màu của domain cấu hình thứ i: 1, 2 hoặc 0 (xám).
+func domainSlot(i int) int {
+	if i >= 0 && i < maxDomainSeries {
+		return i + 1
+	}
+	return 0
+}
+
+// domainRow là một dòng "thư nhận theo domain".
+type domainRow struct {
+	Domain   string // rỗng = thư chưa phân loại (nhận trước khi có thống kê theo domain)
+	Received int64
+	Bytes    int64
+	Pct      int
+	Active   bool // domain đang cấu hình nhận mail
+	Slot     int  // màu, xem domainSlot
+}
+
+type domainCol struct {
+	Domain string
+	Slot   int
+}
+
+// domCell là số thư của một domain trong một dòng của bảng chi tiết.
+type domCell struct {
+	N    int64
+	Slot int
+}
+
+// partRow là một dòng của bảng chi tiết: số liệu một giờ/ngày, kèm số thư theo
+// domain khi có nhiều domain (mỗi domain cấu hình một ô, thêm ô "Khác" nếu cần).
+type partRow struct {
+	stats.Bucket
+	Cells []domCell
+}
+
+// domainBreakdown gộp số liệu theo domain: các domain đang cấu hình luôn có mặt
+// (kể cả 0 thư), rồi tới domain cũ còn số liệu, cuối cùng là phần chưa phân loại.
+func domainBreakdown(configured []string, counts []db.DomainCount, total, totalBytes int64) []domainRow {
+	byDom := map[string]db.DomainCount{}
+	var sum, sumBytes int64
+	for _, c := range counts {
+		byDom[c.Domain] = c
+		sum += c.Received
+		sumBytes += c.Bytes
+	}
+	pct := func(n int64) int {
+		if total <= 0 {
+			return 0
+		}
+		return int(math.Round(float64(n) * 100 / float64(total)))
+	}
+	var out []domainRow
+	seen := map[string]bool{}
+	for i, dom := range configured {
+		c := byDom[dom]
+		out = append(out, domainRow{Domain: dom, Received: c.Received, Bytes: c.Bytes, Pct: pct(c.Received),
+			Active: true, Slot: domainSlot(i)})
+		seen[dom] = true
+	}
+	for _, c := range counts {
+		if !seen[c.Domain] && c.Received > 0 {
+			out = append(out, domainRow{Domain: c.Domain, Received: c.Received, Bytes: c.Bytes, Pct: pct(c.Received)})
+		}
+	}
+	if rest := total - sum; rest > 0 {
+		out = append(out, domainRow{Received: rest, Bytes: max(totalBytes-sumBytes, 0), Pct: pct(rest)})
+	}
+	return out
+}
+
+// domainRowsFor tạo các dòng bảng chi tiết. withDomains = thêm ô theo domain;
+// trả kèm showOther = có dòng nào còn thư ngoài các domain cấu hình.
+func domainRowsFor(configured []string, parts []stats.Bucket, withDomains bool) (rows []partRow, showOther bool) {
+	rows = make([]partRow, len(parts))
+	for i, p := range parts {
+		rows[i].Bucket = p
+		if !withDomains {
+			continue
+		}
+		var sum int64
+		for k, dom := range configured {
+			var n int64
+			for _, c := range p.Domains {
+				if c.Domain == dom {
+					n = c.Received
+					break
+				}
+			}
+			sum += n
+			rows[i].Cells = append(rows[i].Cells, domCell{N: n, Slot: domainSlot(k)})
+		}
+		rest := max(p.Received-sum, 0)
+		if rest > 0 {
+			showOther = true
+		}
+		rows[i].Cells = append(rows[i].Cells, domCell{N: rest})
+	}
+	if withDomains && !showOther {
+		for i := range rows {
+			rows[i].Cells = rows[i].Cells[:len(rows[i].Cells)-1]
+		}
+	}
+	return rows, showOther
+}
+
+// domainOptions là danh sách cho ô chọn domain khi lọc: các domain đang cấu hình,
+// thêm domain đang lọc nếu nó không còn trong cấu hình (vd. domain đã ngừng nhận).
+func domainOptions(configured []string, cur string) []string {
+	out := slices.Clone(configured)
+	if cur != "" && !slices.Contains(out, cur) {
+		out = append(out, cur)
+	}
+	return out
 }
 
 func (h *Handler) statsDetailPage(w http.ResponseWriter, r *http.Request) {
@@ -215,7 +345,9 @@ func (h *Handler) statsDetailPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d := statsDetailData{Period: period, Total: total, Parts: parts, Retention: int(h.Retention.Hours() / 24),
-		StartDate: start.Format(stats.DayFormat), EndDate: end.AddDate(0, 0, -1).Format(stats.DayFormat)}
+		StartDate: start.Format(stats.DayFormat), EndDate: end.AddDate(0, 0, -1).Format(stats.DayFormat),
+		MultiDomain: len(h.Domains) > 1}
+	d.DomainRows = domainBreakdown(h.Domains, total.Domains, total.Received, total.Bytes)
 	switch period {
 	case stats.PeriodDay:
 		d.PeriodName = "Ngày " + start.Format("02/01/2006")
@@ -234,6 +366,16 @@ func (h *Handler) statsDetailPage(w http.ResponseWriter, r *http.Request) {
 	}
 	pj, _ := json.Marshal(parts)
 	d.PartsJSON = string(pj)
+	// Giờ trong ngày không có số liệu theo domain: chỉ tách theo domain ở tuần/tháng.
+	perDomain := d.MultiDomain && d.ChildPeriod != ""
+	d.Rows, d.ShowOther = domainRowsFor(h.Domains, parts, perDomain)
+	if perDomain {
+		for i, dom := range h.Domains {
+			d.DomainCols = append(d.DomainCols, domainCol{Domain: dom, Slot: domainSlot(i)})
+		}
+		dj, _ := json.Marshal(h.Domains)
+		d.DomainsJSON = string(dj)
+	}
 	from, to := start.Unix(), end.Unix()
 	d.Purged = end.Before(time.Now().Add(-h.Retention))
 	if d.Stored, err = h.DB.CountRange(ctx, from, to); err != nil {
@@ -260,20 +402,33 @@ func (h *Handler) statsDetailPage(w http.ResponseWriter, r *http.Request) {
 const perPage = 50
 
 type mailboxesData struct {
-	Query string
-	List  []db.MailboxInfo
-	Pager pager
+	Query      string
+	Domain     string   // domain đang lọc
+	DomainOpts []string // lựa chọn của ô lọc domain
+	List       []db.MailboxInfo
+	Pager      pager
+}
+
+// domainFilter đọc tham số ?domain= (bỏ @ ở đầu); giá trị không hợp lệ bị bỏ qua.
+func domainFilter(r *http.Request) string {
+	v := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(r.URL.Query().Get("domain")), "@"))
+	if v == "" || !mailaddr.ValidHost(v) {
+		return ""
+	}
+	return v
 }
 
 func (h *Handler) mailboxesPage(w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	dom := domainFilter(r)
 	page := pageParam(r)
-	list, total, err := h.DB.ListMailboxes(r.Context(), q, (page-1)*perPage, perPage)
+	list, total, err := h.DB.ListMailboxes(r.Context(), q, dom, (page-1)*perPage, perPage)
 	if err != nil {
 		h.fail(w, err)
 		return
 	}
-	h.render(w, r, "mailboxes", "Hộp thư", mailboxesData{Query: q, List: list, Pager: newPager(r, page, perPage, total)})
+	h.render(w, r, "mailboxes", "Hộp thư", mailboxesData{Query: q, Domain: dom, DomainOpts: domainOptions(h.Domains, dom), List: list,
+		Pager: newPager(r, page, perPage, total)})
 }
 
 func (h *Handler) mailboxDelete(w http.ResponseWriter, r *http.Request) {
@@ -295,6 +450,8 @@ func (h *Handler) mailboxDelete(w http.ResponseWriter, r *http.Request) {
 
 type messagesData struct {
 	Query, Mailbox, From, To string
+	Domain                   string   // domain đang lọc
+	DomainOpts               []string // lựa chọn của ô lọc domain
 	List                     []db.Summary
 	Pager                    pager
 	Filtered                 bool
@@ -302,8 +459,9 @@ type messagesData struct {
 
 func (h *Handler) messagesPage(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	d := messagesData{Query: strings.TrimSpace(q.Get("q")), From: q.Get("from"), To: q.Get("to")}
-	f := db.Filter{Query: d.Query, Limit: perPage}
+	d := messagesData{Query: strings.TrimSpace(q.Get("q")), From: q.Get("from"), To: q.Get("to"), Domain: domainFilter(r)}
+	d.DomainOpts = domainOptions(h.Domains, d.Domain)
+	f := db.Filter{Query: d.Query, Domain: d.Domain, Limit: perPage}
 	if mb := strings.TrimSpace(q.Get("mailbox")); mb != "" {
 		if addr, ok, _ := h.Domains.ParseAllowed(mb); ok {
 			d.Mailbox, f.Mailbox = addr, addr
@@ -321,7 +479,7 @@ func (h *Handler) messagesPage(w http.ResponseWriter, r *http.Request) {
 	} else {
 		d.To = ""
 	}
-	d.Filtered = d.Query != "" || d.Mailbox != "" || d.From != "" || d.To != ""
+	d.Filtered = d.Query != "" || d.Mailbox != "" || d.Domain != "" || d.From != "" || d.To != ""
 	page := pageParam(r)
 	f.Offset = (page - 1) * perPage
 	list, total, err := h.DB.SearchMessages(r.Context(), f)
@@ -436,15 +594,20 @@ func (h *Handler) messageDelete(w http.ResponseWriter, r *http.Request) {
 type apiDocsData struct {
 	BaseURL   string
 	Prefix    string
-	Domain    string
+	Domain    string   // domain mặc định (đầu tiên) — dùng khi chỉ nhập phần tên
+	Domains   []string // mọi domain nhận
+	Alt       string   // một domain khác domain mặc định để làm ví dụ (rỗng nếu chỉ có một)
 	MaxWait   int
 	Retention int
 	Allow     []string
 }
 
 func (h *Handler) apiDocsPage(w http.ResponseWriter, r *http.Request) {
-	d := apiDocsData{BaseURL: h.SiteURL, Prefix: adminapi.Prefix, Domain: h.Domains[0],
+	d := apiDocsData{BaseURL: h.SiteURL, Prefix: adminapi.Prefix, Domain: h.Domains[0], Domains: h.Domains,
 		MaxWait: int(h.MaxWait.Seconds()), Retention: int(h.Retention.Hours() / 24)}
+	if len(h.Domains) > 1 {
+		d.Alt = h.Domains[1]
+	}
 	for _, p := range h.APIAllow {
 		d.Allow = append(d.Allow, p.String())
 	}
@@ -456,6 +619,7 @@ type settingsData struct {
 	PwError   string
 	SMTPHost  string
 	Domains   []string
+	Reserved  []string
 	Retention int
 	DBBytes   int64
 	Uptime    string
@@ -464,7 +628,7 @@ type settingsData struct {
 func (h *Handler) settingsData(r *http.Request) settingsData {
 	_, total, _ := h.DB.SizeBytes(r.Context())
 	up := time.Since(h.Started).Round(time.Minute)
-	return settingsData{SMTPHost: h.SMTPHost, Domains: h.Domains, Retention: int(h.Retention.Hours() / 24),
+	return settingsData{SMTPHost: h.SMTPHost, Domains: h.Domains, Reserved: h.Reserved, Retention: int(h.Retention.Hours() / 24),
 		DBBytes: total, Uptime: fmt.Sprintf("%d ngày %d giờ %d phút", int(up.Hours())/24, int(up.Hours())%24, int(up.Minutes())%60)}
 }
 

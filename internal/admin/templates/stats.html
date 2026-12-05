@@ -17,16 +17,49 @@
 
 {{if $d.Purged}}<div class="flash info"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v4h1"/></svg>Thư của khoảng thời gian này đã được dọn dẹp (lưu tối đa {{$d.Retention}} ngày). Chỉ còn số liệu thống kê.</div>{{end}}
 
+{{if $d.MultiDomain}}
+<section class="card" id="by-domain">
+  <div class="card-head"><div><h2>Thư nhận theo domain</h2><p class="muted small">Địa chỉ nhận thuộc domain nào trong khoảng này</p></div></div>
+  <div class="split{{if not $d.Total.Received}} empty{{end}}" role="img" aria-label="Tỷ lệ thư nhận theo domain">{{range $d.DomainRows}}{{if .Received}}<i class="sw-{{.Slot}}" style="flex-grow: {{.Received}}" title="{{if .Domain}}@{{.Domain}}{{else}}Chưa phân loại{{end}}: {{num .Received}} thư ({{.Pct}}%)"></i>{{end}}{{end}}</div>
+  <div class="table-wrap">
+    <table class="table dom-table">
+      <thead><tr><th>Domain nhận</th><th class="num">Thư nhận</th><th class="num">Tỷ lệ</th><th class="num">Dung lượng</th><th></th></tr></thead>
+      <tbody>
+      {{range $d.DomainRows}}
+        {{if .Domain}}
+        <tr{{if not $d.Purged}} class="row-link" data-href="{{p "/messages"}}?domain={{q .Domain}}&amp;from={{$d.StartDate}}&amp;to={{$d.EndDate}}"{{end}}>
+          <td><span class="dom-name"><span class="sw sw-{{.Slot}}"></span>{{if $d.Purged}}@{{.Domain}}{{else}}<a href="{{p "/messages"}}?domain={{q .Domain}}&amp;from={{$d.StartDate}}&amp;to={{$d.EndDate}}">@{{.Domain}}</a>{{end}}</span>{{if not .Active}} <span class="pill gray">ngừng nhận</span>{{end}}</td>
+          <td class="num"><b>{{num .Received}}</b></td>
+          <td class="num">{{.Pct}}%</td>
+          <td class="num muted">{{bytes .Bytes}}</td>
+          <td class="num">{{if not $d.Purged}}<a class="link small" href="{{p "/messages"}}?domain={{q .Domain}}&amp;from={{$d.StartDate}}&amp;to={{$d.EndDate}}">Xem thư →</a>{{end}}</td>
+        </tr>
+        {{else}}
+        <tr>
+          <td><span class="dom-name"><span class="sw sw-0"></span>Chưa phân loại</span><span class="dom-note">thư nhận trước khi có thống kê theo domain</span></td>
+          <td class="num"><b>{{num .Received}}</b></td>
+          <td class="num">{{.Pct}}%</td>
+          <td class="num muted">{{bytes .Bytes}}</td>
+          <td></td>
+        </tr>
+        {{end}}
+      {{end}}
+      </tbody>
+    </table>
+  </div>
+</section>
+{{end}}
+
 <section class="card">
   <div class="card-head"><h2>{{if eq $d.Period "day"}}Theo giờ{{else}}Theo ngày{{end}}</h2>{{if $d.ChildPeriod}}<span class="muted small">Bấm vào cột / dòng để xem ngày đó</span>{{end}}</div>
-  <div class="chart-box tall"><canvas id="chart-detail" data-parts="{{$d.PartsJSON}}" data-period="{{$d.Period}}" data-child="{{$d.ChildPeriod}}"></canvas></div>
+  <div class="chart-box tall"><canvas id="chart-detail" data-parts="{{$d.PartsJSON}}" data-period="{{$d.Period}}" data-child="{{$d.ChildPeriod}}"{{if $d.DomainsJSON}} data-domains="{{$d.DomainsJSON}}"{{end}}></canvas></div>
   <div class="table-wrap">
     <table class="table">
-      <thead><tr><th>{{if eq $d.Period "day"}}Giờ{{else}}Ngày{{end}}</th><th class="num">Thư nhận</th><th class="num">Lượt truy cập</th>{{if ne $d.Period "day"}}<th class="num">Bị chặn</th><th class="num">Thư sai domain</th><th class="num">Dung lượng</th>{{end}}<th></th></tr></thead>
+      <thead><tr><th>{{if eq $d.Period "day"}}Giờ{{else}}Ngày{{end}}</th><th class="num">Thư nhận</th>{{range $d.DomainCols}}<th class="num"><span class="sw sw-{{.Slot}}"></span>@{{.Domain}}</th>{{end}}{{if $d.ShowOther}}<th class="num" title="Domain khác hoặc thư nhận trước khi có thống kê theo domain"><span class="sw sw-0"></span>Khác</th>{{end}}<th class="num">Lượt truy cập</th>{{if ne $d.Period "day"}}<th class="num">Bị chặn</th><th class="num">Thư sai domain</th><th class="num">Dung lượng</th>{{end}}<th></th></tr></thead>
       <tbody>
-      {{range $d.Parts}}
+      {{range $d.Rows}}
         {{if $d.ChildPeriod}}
-        <tr class="row-link" data-href="{{p "/stats/day/"}}{{.Key}}"><td><a href="{{p "/stats/day/"}}{{.Key}}">{{.Label}}</a></td><td class="num"><b>{{num .Received}}</b></td><td class="num">{{num .Accesses}}</td><td class="num">{{num .Blocked}}</td><td class="num">{{num .Rejected}}</td><td class="num">{{bytes .Bytes}}</td><td class="num"><span class="bar"><i style="width: {{pct .Received $d.Total.Received}}%"></i></span></td></tr>
+        <tr class="row-link" data-href="{{p "/stats/day/"}}{{.Key}}"><td><a href="{{p "/stats/day/"}}{{.Key}}">{{.Label}}</a></td><td class="num"><b>{{num .Received}}</b></td>{{range .Cells}}<td class="num">{{num .N}}</td>{{end}}<td class="num">{{num .Accesses}}</td><td class="num">{{num .Blocked}}</td><td class="num">{{num .Rejected}}</td><td class="num">{{bytes .Bytes}}</td><td class="num">{{if .Cells}}<span class="bar split-bar"><span class="bar-fill" style="width: {{pct .Received $d.Total.Received}}%">{{range .Cells}}{{if .N}}<i class="sw-{{.Slot}}" style="flex-grow: {{.N}}"></i>{{end}}{{end}}</span></span>{{else}}<span class="bar"><i style="width: {{pct .Received $d.Total.Received}}%"></i></span>{{end}}</td></tr>
         {{else}}
         <tr><td>{{.Label}}</td><td class="num"><b>{{num .Received}}</b></td><td class="num">{{num .Accesses}}</td><td class="num"><span class="bar"><i style="width: {{pct .Received $d.Total.Received}}%"></i></span></td></tr>
         {{end}}

@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>{{.SiteName}} · Hộp thư tạm thời @{{index .Domains 0}}</title>
-<meta name="description" content="Hộp thư email tạm thời @{{index .Domains 0}}: nhập tên, nhận thư ngay, thông báo thư mới tức thì. Thư tự động xoá sau {{.RetentionDays}} ngày.">
+<title>{{.SiteName}} · Hộp thư tạm thời {{.DomainsText}}</title>
+<meta name="description" content="Hộp thư email tạm thời {{.DomainsText}}: nhập tên, nhận thư ngay, thông báo thư mới tức thì. Thư tự động xoá sau {{.RetentionDays}} ngày.">
 <meta name="theme-color" content="#6366f1">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="{{asset "favicon.svg"}}" type="image/svg+xml">
@@ -13,7 +13,7 @@
 <script src="{{asset "i18n.js"}}" defer></script>
 <script src="{{asset "app.js"}}" defer></script>
 </head>
-<body data-site="{{.SiteName}}" data-domains="{{.DomainsJSON}}" data-captcha-key="{{.RecaptchaSiteKey}}"
+<body data-site="{{.SiteName}}" data-domains="{{.DomainsJSON}}" data-reserved="{{.ReservedJSON}}" data-captcha-key="{{.RecaptchaSiteKey}}"
       data-captcha-version="{{.RecaptchaVersion}}" data-retention-days="{{.RetentionDays}}" data-max-wait="{{.MaxWait}}">
 
 <div class="bg" aria-hidden="true"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="grid"></span></div>
@@ -47,7 +47,7 @@
   <section id="view-home" class="view view-home">
     <div class="hero">
       <div class="hero-badge"><span class="pulse-dot"></span><span data-i18n="hero.badge">Nhận thư tức thì · Không cần đăng ký</span></div>
-      <h1 class="hero-title"><span data-i18n="hero.title">Hộp thư tạm thời</span><br><span class="grad-text">@{{index .Domains 0}}</span></h1>
+      <h1 class="hero-title"><span data-i18n="hero.title">Hộp thư tạm thời</span><br>{{if gt (len .Domains) 1}}<span class="sr-only">{{.DomainsText}}</span><span class="hero-domain" id="hero-domain" aria-hidden="true"><span class="grad-text" id="hero-domain-text">@{{index .Domains 0}}</span></span>{{else}}<span class="grad-text">@{{index .Domains 0}}</span>{{end}}</h1>
       <p class="hero-lead" data-i18n="hero.lead">Nhập tên hộp thư bất kỳ để xem email gửi tới. Thư mới hiện ra ngay kèm thông báo, tự động xoá sau {{.RetentionDays}} ngày.</p>
 
       <form id="access-form" class="access-card" novalidate autocomplete="off">
@@ -56,7 +56,7 @@
           <svg class="addr-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7 8 6 8-6"/></svg>
           <input id="local" name="local" type="text" inputmode="email" autocapitalize="none" spellcheck="false" maxlength="80"
                  placeholder="ten-cua-ban" data-i18n-placeholder="form.placeholder" required>
-          <span class="addr-domain">@{{if gt (len .Domains) 1}}<select id="domain" aria-label="Domain">{{range .Domains}}<option value="{{.}}">{{.}}</option>{{end}}</select>{{else}}<span id="domain-text">{{index .Domains 0}}</span>{{end}}</span>
+          <span class="addr-domain">@{{if gt (len .Domains) 1}}<select id="domain" aria-label="Domain" data-i18n-title="form.domain" title="Chọn domain">{{range .Domains}}<option value="{{.}}">{{.}}</option>{{end}}</select>{{else}}<span id="domain-text">{{index .Domains 0}}</span>{{end}}</span>
           <button type="button" class="icon-btn dice" id="random-btn" data-i18n-title="form.random" title="Tạo tên ngẫu nhiên">
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="8.5" cy="8.5" r="1.3" class="fill"/><circle cx="15.5" cy="15.5" r="1.3" class="fill"/><circle cx="15.5" cy="8.5" r="1.3" class="fill"/><circle cx="8.5" cy="15.5" r="1.3" class="fill"/><circle cx="12" cy="12" r="1.3" class="fill"/></svg>
           </button>

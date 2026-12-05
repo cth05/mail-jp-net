@@ -1,6 +1,6 @@
 # Hướng dẫn triển khai mail-jp.net trên CentOS Stream 9
 
-Tài liệu này hướng dẫn từng bước đưa **mail-jp.net** (trang web) và **flashmail.pro** (domain nhận mail) lên một VPS chạy CentOS Stream 9. Cách làm giống hệt trên RHEL 9, Rocky Linux 9 và AlmaLinux 9.
+Tài liệu này hướng dẫn từng bước đưa **mail-jp.net** (trang web) lên một VPS chạy CentOS Stream 9, nhận mail cho hai domain **@flashmail.pro** và **@mail-jp.net**. Cách làm giống hệt trên RHEL 9, Rocky Linux 9 và AlmaLinux 9.
 
 Cách triển khai khuyến nghị là **Docker Compose**: một container `app` (SMTP + web + API) và một container `caddy` (HTTPS tự động bằng Let's Encrypt). Nếu không muốn dùng Docker, xem [Phụ lục B](#phụ-lục-b-cài-không-dùng-docker-systemd).
 
@@ -15,6 +15,7 @@ Cách triển khai khuyến nghị là **Docker Compose**: một container `app`
 │  • web/API :8080     │   │  • mail-jp.net   │
 │  • SQLite /data      │   └──────────────────┘
 └──────────────────────┘
+   nhận mail @flashmail.pro và @mail-jp.net
    thư lưu tối đa 7 ngày, tự dọn
 ```
 
@@ -52,6 +53,8 @@ Mọi lệnh bên dưới chạy bằng `root` (hoặc thêm `sudo` phía trư�
 
 ## 2. Cấu hình DNS
 
+Hệ thống nhận mail cho **cả hai** domain `flashmail.pro` và `mail-jp.net`. Cả hai dùng chung một máy chủ nhận mail là `mx.flashmail.pro`, nên chỉ cần **một** bản ghi A cho `mx`, rồi trỏ MX của từng domain về đó.
+
 Tạo các bản ghi sau (thay `203.0.113.10` bằng IP VPS):
 
 | Domain | Loại | Tên | Giá trị | Ghi chú |
@@ -60,20 +63,32 @@ Tạo các bản ghi sau (thay `203.0.113.10` bằng IP VPS):
 | mail-jp.net | A | `www` | `203.0.113.10` | Tự chuyển về `mail-jp.net` |
 | flashmail.pro | A | `mx` | `203.0.113.10` | Máy chủ nhận mail `mx.flashmail.pro` |
 | flashmail.pro | MX | `@` | `mx.flashmail.pro` (priority `10`) | Mail gửi tới `*@flashmail.pro` đi về VPS |
+| **mail-jp.net** | **MX** | `@` | `mx.flashmail.pro` (priority `10`) | Mail gửi tới `*@mail-jp.net` cũng đi về VPS |
 | flashmail.pro | TXT | `@` | `v=spf1 -all` | Domain không gửi mail, chống giả mạo người gửi |
+| mail-jp.net | TXT | `@` | `v=spf1 -all` | Như trên |
 | flashmail.pro | TXT | `_dmarc` | `v=DMARC1; p=reject` | Chống giả mạo (khuyến nghị) |
+| mail-jp.net | TXT | `_dmarc` | `v=DMARC1; p=reject` | Như trên |
+| flashmail.pro | CAA | `@` | `0 issue "letsencrypt.org"` | Chỉ Let's Encrypt được cấp chứng chỉ (khuyến nghị mạnh, xem bên dưới) |
+| mail-jp.net | CAA | `@` | `0 issue "letsencrypt.org"` | Như trên |
 
-> Nếu dùng Cloudflare: bản ghi `mx.flashmail.pro` **bắt buộc** để chế độ *DNS only* (đám mây xám), vì Cloudflare không chuyển tiếp SMTP. Xem thêm [Phụ lục A](#phụ-lục-a-dùng-cloudflare).
+> **Quan trọng khi cho `mail-jp.net` nhận mail.** Sau khi trỏ MX, *mọi* thư gửi tới `@mail-jp.net` đều vào hệ thống hộp thư tạm, và ai biết địa chỉ đều đọc được. Vì vậy:
+> - Nếu `mail-jp.net` đang dùng email thật (Google Workspace, Zoho…), bản ghi MX cũ sẽ bị thay thế: đừng dùng địa chỉ `@mail-jp.net` cho tài khoản quan trọng (nhà đăng ký tên miền, Cloudflare, VPS…). Nếu domain đang gửi mail qua dịch vụ khác thì **không** thêm `v=spf1 -all`; mỗi domain chỉ được có một bản ghi SPF.
+> - Một số tổ chức cấp chứng chỉ (CA) xác minh quyền sở hữu domain bằng cách gửi mail tới `admin@`, `administrator@`, `webmaster@`, `hostmaster@`, `postmaster@`. Ứng dụng đã **chặn người dùng mở các hộp thư này** (biến `RESERVED_MAILBOXES`; thư vẫn nhận và admin xem được). Bản ghi **CAA** ở trên chặn thêm một lớp: chỉ Let's Encrypt (không xác minh qua email) được cấp chứng chỉ cho domain.
+> - Không cần bản ghi A riêng cho `mx.mail-jp.net`: MX của `mail-jp.net` trỏ thẳng sang `mx.flashmail.pro`.
+
+> Nếu dùng Cloudflare: bản ghi `mx.flashmail.pro` **bắt buộc** để chế độ *DNS only* (đám mây xám), vì Cloudflare không chuyển tiếp SMTP. Bản ghi MX của `mail-jp.net` vẫn hoạt động kể cả khi `mail-jp.net` bật proxy (đám mây cam), vì nó trỏ tới `mx.flashmail.pro`. Xem thêm [Phụ lục A](#phụ-lục-a-dùng-cloudflare).
 
 Kiểm tra sau vài phút (chạy ở máy nào cũng được):
 
 ```bash
 dig +short A mail-jp.net
 dig +short MX flashmail.pro
+dig +short MX mail-jp.net
 dig +short A mx.flashmail.pro
+dig +short CAA mail-jp.net
 ```
 
-Kết quả mong muốn: `203.0.113.10`, `10 mx.flashmail.pro.` và `203.0.113.10`.
+Kết quả mong muốn: `203.0.113.10`, `10 mx.flashmail.pro.`, `10 mx.flashmail.pro.`, `203.0.113.10` và `0 issue "letsencrypt.org"`.
 
 ## 3. Chuẩn bị máy chủ CentOS 9
 
@@ -225,7 +240,7 @@ RECAPTCHA_SECRET_KEY=6Lc...
 
 SITE_NAME=mail-jp.net
 SITE_URL=https://mail-jp.net
-MAIL_DOMAINS=flashmail.pro
+MAIL_DOMAINS=flashmail.pro,mail-jp.net    # domain đầu là mặc định khi chỉ nhập phần tên
 SMTP_HOSTNAME=mx.flashmail.pro
 
 ADMIN_PATH=/quan-tri-7f3a              # nên đổi thành chuỗi khó đoán
@@ -247,6 +262,7 @@ TZ=Asia/Ho_Chi_Minh
 | `TOKEN_TTL` | `24h` | Sau khi qua captcha, trình duyệt xem được hộp thư trong 24 giờ |
 | `ADMIN_API_ALLOW_IPS` | (rỗng) | Chỉ các IP/dải này gọi được REST API admin, ví dụ `203.0.113.5,198.51.100.0/24` |
 | `STATS_RETENTION` | `730d` | Giữ số liệu thống kê 2 năm |
+| `RESERVED_MAILBOXES` | `admin,administrator,webmaster,hostmaster,postmaster,abuse,security,root` | Tên hộp thư dành riêng: vẫn nhận thư (admin xem được) nhưng người dùng không mở được trên trang chính. Đặt `-` để tắt (không khuyến nghị) |
 
 > `ADMIN_PASSWORD_HASH` và `API_KEY` trong `.env` chỉ là **giá trị ban đầu**. Sau khi đổi mật khẩu hoặc tạo API key mới trong trang quản trị, giá trị trong DB được dùng.
 
@@ -267,7 +283,7 @@ docker compose logs -f app                  # Ctrl+C để thoát
 Log khởi động đúng sẽ có dòng:
 
 ```
-{"level":"INFO","msg":"mailjp đã khởi động","smtp":":25","http":":8080","domains":["flashmail.pro"],"retention":"168h0m0s",...}
+{"level":"INFO","msg":"mailjp đã khởi động","smtp":":25","http":":8080","domains":["flashmail.pro","mail-jp.net"],"retention":"168h0m0s",...}
 ```
 
 Caddy cần khoảng 10–60 giây để lấy chứng chỉ HTTPS lần đầu (`docker compose logs caddy`).
@@ -289,11 +305,13 @@ Từ VPS (gửi vào cổng 25 trên chính máy):
 ```bash
 swaks --to thu-nghiem-123@flashmail.pro --server 127.0.0.1 \
   --header "Subject: Mã xác minh 482913" --body "Xin chào, mã của bạn là 482913"
+swaks --to thu-nghiem-123@mail-jp.net --server 127.0.0.1 \
+  --header "Subject: Thư thử cho mail-jp.net" --body "Xin chào"
 ```
 
-Trang hộp thư đang mở sẽ hiện ngay popup **Thư mới** kèm âm thanh.
+Trang hộp thư đang mở sẽ hiện ngay popup **Thư mới** kèm âm thanh. Lưu ý `thu-nghiem-123@flashmail.pro` và `thu-nghiem-123@mail-jp.net` là **hai hộp thư khác nhau**: chọn đúng domain ở ô bên phải trước khi bấm **Truy cập**.
 
-Từ bên ngoài: dùng Gmail/Outlook gửi thư tới `thu-nghiem-123@flashmail.pro`. Nếu không nhận được, kiểm tra cổng 25 từ một máy khác:
+Từ bên ngoài: dùng Gmail/Outlook gửi thư tới `thu-nghiem-123@flashmail.pro` và `thu-nghiem-123@mail-jp.net`. Nếu không nhận được, kiểm tra cổng 25 từ một máy khác:
 
 ```bash
 nc -vz mx.flashmail.pro 25        # phải thấy "Connected"
@@ -309,9 +327,9 @@ swaks --to abc@gmail.com --server 127.0.0.1     # <** 550 5.1.1 mailbox domain n
 
 Mở `https://mail-jp.net/quan-tri-7f3a` (theo `ADMIN_PATH`) và đăng nhập bằng mật khẩu đã tạo ở bước 7.1. Ở đó có:
 
-- **Tổng quan**: số thư hôm nay/tuần/tháng, biểu đồ theo ngày, tuần, tháng. Bấm vào cột hoặc dòng để xem chi tiết từng ngày (theo giờ) hoặc từng tuần/tháng (theo ngày), kèm danh sách thư của khoảng đó.
-- **Tất cả thư**: tìm theo người nhận, người gửi, tiêu đề, khoảng ngày; xem HTML, văn bản, mã nguồn; tải `.eml` và tệp đính kèm; xoá thư.
-- **Hộp thư**: mọi hộp thư đang có thư.
+- **Tổng quan**: số thư hôm nay/tuần/tháng, biểu đồ theo ngày, tuần, tháng; cột thư nhận chia màu theo từng domain (`@flashmail.pro`, `@mail-jp.net`). Bấm vào cột hoặc dòng để xem chi tiết từng ngày (theo giờ) hoặc từng tuần/tháng (theo ngày), kèm bảng *Thư nhận theo domain* và danh sách thư của khoảng đó.
+- **Tất cả thư**: tìm theo người nhận, người gửi, tiêu đề, domain nhận, khoảng ngày; xem HTML, văn bản, mã nguồn; tải `.eml` và tệp đính kèm; xoá thư.
+- **Hộp thư**: mọi hộp thư đang có thư, lọc được theo domain.
 - **REST API**: tài liệu API ẩn cho admin.
 - **Cài đặt**: đổi mật khẩu, tạo API key mới.
 
@@ -320,7 +338,9 @@ Mở `https://mail-jp.net/quan-tri-7f3a` (theo `ADMIN_PATH`) và đăng nhập b
 ```bash
 KEY=<API_KEY trong .env>
 curl -s -H "X-API-Key: $KEY" 'https://mail-jp.net/api/admin/v1/messages?email=thu-nghiem-123'
-# {"status":"ok","email":"thu-nghiem-123@flashmail.pro","count":1,"messages":[...]}
+# {"status":"ok","email":"thu-nghiem-123@flashmail.pro","count":1,"messages":[...]}   ← chỉ ghi tên = domain đầu tiên
+curl -s -H "X-API-Key: $KEY" 'https://mail-jp.net/api/admin/v1/messages?email=thu-nghiem-123@mail-jp.net'
+# {"status":"ok","email":"thu-nghiem-123@mail-jp.net","count":1,"messages":[...]}
 
 curl -s 'https://mail-jp.net/api/admin/v1/messages?email=thu-nghiem-123'
 # 404 page not found   ← thiếu/sai key: trả 404 giống đường dẫn không tồn tại
@@ -394,11 +414,13 @@ docker compose restart app
 
 Tương tự cho API key: sửa `API_KEY` trong `.env`, chạy `docker compose run --rm app mailjp reset-apikey`, rồi `docker compose restart app`.
 
-### 10.6. Thêm domain nhận mail
+### 10.6. Thêm hoặc bớt domain nhận mail
 
-1. Tạo bản ghi MX của domain mới trỏ về `mx.flashmail.pro` (như mục 2).
-2. Sửa `.env`: `MAIL_DOMAINS=flashmail.pro,domain-moi.com`.
+1. Tạo bản ghi MX của domain mới trỏ về `mx.flashmail.pro`, kèm SPF/DMARC/CAA như mục 2.
+2. Sửa `.env`: `MAIL_DOMAINS=flashmail.pro,mail-jp.net,domain-moi.com`. Domain đầu tiên là mặc định khi chỉ nhập phần tên.
 3. `docker compose up -d app`.
+
+Trang chủ tự hiện ô chọn domain khi có từ hai domain trở lên; trang quản trị tự thêm cột và màu cho domain mới (hai domain đầu có màu riêng, từ domain thứ ba gộp vào nhóm *Khác* trên biểu đồ nhưng vẫn có cột riêng trong bảng). Bỏ một domain khỏi `MAIL_DOMAINS` thì SMTP ngừng nhận cho domain đó; thư cũ vẫn xem được trong trang quản trị tới khi hết hạn lưu. Số liệu theo domain bắt đầu được ghi từ phiên bản này; thư nhận trước đó hiện là *Chưa phân loại*.
 
 ## 11. Bảo mật khuyến nghị
 
@@ -414,8 +436,10 @@ Tương tự cho API key: sửa `API_KEY` trong `.env`, chạy `docker compose r
 | Hiện tượng | Nguyên nhân thường gặp | Cách xử lý |
 |---|---|---|
 | `docker compose up` báo `address already in use` cổng 25 | Postfix đang chạy | Mục 3.2 |
-| Không nhận được mail từ Gmail | Sai MX, cổng 25 bị chặn, hoặc `mx` đang bật proxy Cloudflare | `dig MX flashmail.pro`, `nc -vz mx.flashmail.pro 25` từ máy ngoài, xem `./ops.sh logs app` |
+| Không nhận được mail từ Gmail | Sai MX, cổng 25 bị chặn, hoặc `mx` đang bật proxy Cloudflare | `dig MX flashmail.pro`, `dig MX mail-jp.net`, `nc -vz mx.flashmail.pro 25` từ máy ngoài, xem `./ops.sh logs app` |
+| `@flashmail.pro` nhận được nhưng `@mail-jp.net` thì không | Thiếu MX của `mail-jp.net`, hoặc `.env` chưa có `mail-jp.net` | `dig +short MX mail-jp.net` phải ra `10 mx.flashmail.pro.`; log khởi động phải có `"domains":["flashmail.pro","mail-jp.net"]` |
 | Log có `smtp rcpt rejected` | Thư gửi tới domain không có trong `MAIL_DOMAINS` | Sửa `MAIL_DOMAINS` |
+| Người dùng thấy *"Tên hộp thư này được dành riêng…"* | Tên nằm trong `RESERVED_MAILBOXES` (admin, postmaster…) | Bình thường. Admin xem thư của các hộp này ở mục **Tất cả thư** |
 | SMTP trả `452 temporarily out of storage` | DB vượt `MAX_DB_MB` | Tăng `MAX_DB_MB`, giảm `MAIL_RETENTION` hoặc thêm ổ đĩa |
 | Caddy không lấy được chứng chỉ | DNS chưa trỏ đúng, cổng 80/443 bị chặn | `docker compose logs caddy`, kiểm tra DNS và firewalld |
 | App khởi động lỗi `permission denied` với `/data` | Thư mục `data` chưa đổi chủ | `chown -R 65532:65532 /opt/mail-jp-net/deploy/data` |
@@ -431,6 +455,8 @@ Tương tự cho API key: sửa `API_KEY` trong `.env`, chạy `docker compose r
 ## Phụ lục A: dùng Cloudflare
 
 - `mx.flashmail.pro`: **DNS only** (đám mây xám). Bắt buộc.
+- Bản ghi MX của `flashmail.pro` và `mail-jp.net`: Cloudflare luôn để DNS only, chỉ cần trỏ đúng về `mx.flashmail.pro`. Đừng để `mail-jp.net` thiếu MX rồi trông vào bản ghi A: khi bật proxy, A trỏ về IP Cloudflare và mail sẽ không tới.
+- Bản ghi CAA: khi bật proxy, Cloudflare tự thêm CAA cho các CA nó dùng để cấp chứng chỉ biên; không cần sửa gì.
 - `mail-jp.net`: khuyến nghị **DNS only**. Caddy tự lấy chứng chỉ, IP người dùng chính xác.
 - Nếu muốn bật proxy (đám mây cam) cho `mail-jp.net`:
   1. Cloudflare → SSL/TLS → chế độ **Full (strict)**.
@@ -506,4 +532,5 @@ make run
 # quản trị:   http://localhost:8080/admin   (mật khẩu: matkhau-thu-nghiem)
 # SMTP:       localhost:2525 (captcha tắt vì không có key)
 swaks --to test@flashmail.pro --server localhost:2525
+swaks --to test@mail-jp.net --server localhost:2525
 ```

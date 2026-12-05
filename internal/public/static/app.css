@@ -179,6 +179,11 @@ main { flex: 1; width: 100%; max-width: 1320px; margin: 0 auto; padding: 0 clamp
 @keyframes ring { 0% { transform: scale(.4); opacity: .8; } 100% { transform: scale(1.6); opacity: 0; } }
 .hero-title { margin: 18px 0 12px; font-size: clamp(32px, 5.6vw, 54px); line-height: 1.08; letter-spacing: -.035em; font-weight: 800; animation: fadeDown .7s .05s var(--ease) both; }
 .grad-text { background: var(--grad); background-size: 200% auto; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shine 6s linear infinite; }
+/* domain nhận ở tiêu đề: luân phiên khi có nhiều domain */
+.hero-domain { display: inline-block; transition: opacity .28s var(--ease), transform .28s var(--ease), filter .28s var(--ease); }
+.hero-domain.out { opacity: 0; transform: translateY(-.28em); filter: blur(6px); }
+.hero-domain.in { opacity: 0; transform: translateY(.28em); filter: blur(6px); transition: none; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 @keyframes shine { to { background-position: 200% center; } }
 .hero-lead { margin: 0 auto 28px; max-width: 520px; color: var(--muted); font-size: 16.5px; animation: fadeDown .7s .1s var(--ease) both; }
 @keyframes fadeDown { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: none; } }
@@ -196,7 +201,12 @@ main { flex: 1; width: 100%; max-width: 1320px; margin: 0 auto; padding: 0 clamp
 .addr-field input.pop { animation: textPop .35s var(--spring); }
 @keyframes textPop { 0% { transform: scale(.96); opacity: .4; } 100% { transform: none; opacity: 1; } }
 .addr-domain { display: inline-flex; align-items: center; font-weight: 650; font-size: 17px; color: var(--primary); white-space: nowrap; padding-right: 6px; }
-.addr-domain select { border: 0; background: none; color: var(--primary); font: 650 17px var(--font); cursor: pointer; outline: 0; }
+.addr-domain select { height: 38px; margin-left: 1px; padding: 0 22px 0 6px; border: 0; border-radius: 10px; color: var(--primary); font: 650 17px var(--font); cursor: pointer; outline: 0; -webkit-appearance: none; appearance: none; transition: background-color .2s;
+  background-color: transparent;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: calc(100% - 12px) 52%, calc(100% - 7px) 52%; background-size: 5px 5px; background-repeat: no-repeat; }
+.addr-domain select:hover, .addr-domain select:focus-visible { background-color: var(--primary-soft); }
+.addr-domain select option { color: var(--text); background: var(--surface-solid); }
 .dice { width: 42px; height: 42px; border-radius: 12px; }
 .dice.roll svg { animation: roll .55s var(--spring); }
 @keyframes roll { from { transform: rotate(-200deg) scale(.6); } to { transform: none; } }
@@ -434,6 +444,7 @@ body.in-inbox .footer { padding-top: 0; }
   .access-card { padding: 18px 14px; border-radius: 20px; }
   .addr-field { height: 54px; padding-left: 10px; }
   .addr-field input, .addr-domain, .addr-domain select { font-size: 15px; }
+  .addr-domain select { padding: 0 19px 0 3px; background-position: calc(100% - 10px) 52%, calc(100% - 5px) 52%; }
   .addr-icon { display: none; }
   .hero-lead { font-size: 15px; }
   #switch-btn span { display: none; }

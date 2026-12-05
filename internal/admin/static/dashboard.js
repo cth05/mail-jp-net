@@ -31,51 +31,118 @@
     return g;
   }
 
+  // ---------------------------------------------------------- theo domain nhận
+  // Số domain (theo thứ tự cấu hình) có màu riêng; domain thứ ba trở đi và thư
+  // chưa phân loại gộp vào nhóm "Khác" màu xám. Khớp maxDomainSeries ở handlers.go.
+  var MAX_DOM = 2;
+  var OTHER_TITLE = 'Domain khác hoặc thư nhận trước khi có thống kê theo domain';
+
+  function domCount(b, dom) {
+    var l = b.domains || [];
+    for (var i = 0; i < l.length; i++) if (l[i].domain === dom) return l[i].received;
+    return 0;
+  }
+  // Tách số thư nhận của từng khoảng theo domain. cols: mỗi domain cấu hình một
+  // cột; rest: phần còn lại (domain đã bỏ cấu hình / thư trước khi có thống kê).
+  function splitDomains(buckets, domains) {
+    var cols = domains.map(function (dom, i) {
+      return { domain: dom, slot: i < MAX_DOM ? i + 1 : 0, data: buckets.map(function (b) { return domCount(b, dom); }) };
+    });
+    var rest = buckets.map(function (b, k) {
+      var sum = 0;
+      cols.forEach(function (c) { sum += c.data[k]; });
+      return Math.max(0, b.received - sum);
+    });
+    return { cols: cols, rest: rest, hasRest: rest.some(function (v) { return v > 0; }) };
+  }
+  function slotColor(slot) { return css(slot ? '--dom-' + slot : '--dom-other'); }
+
+  function byDataset(a, b) { return a.datasetIndex - b.datasetIndex; }
+
+  function barSet(label, data, color) {
+    var surface = css('--card');
+    return {
+      type: 'bar', label: label, data: data, order: 2, stack: 'mail', maxBarThickness: 38,
+      backgroundColor: color, hoverBackgroundColor: color,
+      // khe 2px màu nền giữa các đoạn chồng nhau; chỉ bo góc đầu trên của cột
+      borderColor: surface, hoverBorderColor: surface, borderWidth: { top: 2 }, borderSkipped: 'start', borderRadius: 6
+    };
+  }
+
+  // Các dataset của biểu đồ: cột thư nhận (một màu, hoặc chồng theo domain khi
+  // có từ 2 domain) + đường lượt truy cập, tất cả dùng chung một trục y.
+  function datasetsFor(buckets, domains) {
+    var sets = [];
+    if (domains && domains.length > 1) {
+      var sp = splitDomains(buckets, domains);
+      var other = sp.rest.slice();
+      sp.cols.forEach(function (c) {
+        if (c.slot) sets.push(barSet('@' + c.domain, c.data, slotColor(c.slot)));
+        else c.data.forEach(function (v, k) { other[k] += v; });
+      });
+      if (other.some(function (v) { return v > 0; })) sets.push(barSet('Khác', other, slotColor(0)));
+    } else {
+      sets.push({
+        type: 'bar', label: 'Thư nhận', data: buckets.map(function (b) { return b.received; }), order: 2, stack: 'mail',
+        borderRadius: 6, maxBarThickness: 38,
+        backgroundColor: function (ctx) { var a = ctx.chart.chartArea; return a ? gradient(ctx.chart.ctx, a) : css('--chart-a'); },
+        hoverBackgroundColor: css('--chart-b')
+      });
+    }
+    sets.push({
+      type: 'line', label: 'Lượt truy cập', data: buckets.map(function (b) { return b.accesses; }), order: 1, stack: 'accesses',
+      tension: .35, borderWidth: 2, borderColor: css('--chart-line'), backgroundColor: css('--chart-line'),
+      pointRadius: 0, pointHoverRadius: 4, yAxisID: 'y'
+    });
+    return sets;
+  }
+
   // Biểu đồ cột (thư nhận) + đường (lượt truy cập). onPick(i) khi bấm vào một cột.
-  function drawChart(id, buckets, onPick) {
+  // domains: danh sách domain nhận để chia cột theo domain (null = một màu).
+  function drawChart(id, buckets, onPick, domains) {
     var canvas = document.getElementById(id);
     if (!canvas || !window.Chart) return;
     var labels = buckets.map(function (b) { return b.label; });
-    var received = buckets.map(function (b) { return b.received; });
-    var accesses = buckets.map(function (b) { return b.accesses; });
+    var sets = datasetsFor(buckets, domains);
+    var sig = sets.map(function (d) { return d.label; }).join('|');
+    var stacked = sets.length > 2;
     var c = charts[id];
-    if (c) {
+    if (c && c.$sig === sig) {
+      // cùng bộ dataset: chỉ thay số liệu để có hiệu ứng chuyển mượt
       c.data.labels = labels;
-      c.data.datasets[0].data = received;
-      c.data.datasets[1].data = accesses;
+      sets.forEach(function (d, i) { c.data.datasets[i].data = d.data; });
       c.$onPick = onPick;
+      c.$buckets = buckets;
       c.update();
       return;
     }
+    if (c) c.destroy();
     c = new Chart(canvas, {
-      data: {
-        labels: labels,
-        datasets: [
-          {
-            type: 'bar', label: 'Thư nhận', data: received, order: 2, borderRadius: 6, maxBarThickness: 38,
-            backgroundColor: function (ctx) { var a = ctx.chart.chartArea; return a ? gradient(ctx.chart.ctx, a) : css('--chart-a'); },
-            hoverBackgroundColor: css('--chart-b')
-          },
-          {
-            type: 'line', label: 'Lượt truy cập', data: accesses, order: 1, tension: .35, borderWidth: 2,
-            borderColor: css('--chart-line'), backgroundColor: css('--chart-line'), pointRadius: 0, pointHoverRadius: 4, yAxisID: 'y'
-          }
-        ]
-      },
+      data: { labels: labels, datasets: sets },
       options: {
         responsive: true, maintainAspectRatio: false,
         animation: { duration: 700, easing: 'easeOutQuart' },
         interaction: { mode: 'index', intersect: false },
         plugins: {
-          legend: { display: true, position: 'top', align: 'end', labels: { boxWidth: 10, boxHeight: 10, usePointStyle: true, color: css('--muted') } },
+          // chú thích + tooltip theo thứ tự dataset: domain (thứ tự cấu hình) trước, lượt truy cập sau
+          legend: { display: true, position: 'top', align: 'end', labels: { boxWidth: 10, boxHeight: 10, usePointStyle: true, color: css('--muted'), sort: byDataset } },
           tooltip: {
-            backgroundColor: css('--tooltip'), titleColor: '#fff', bodyColor: '#e5e7eb', padding: 10, cornerRadius: 10, displayColors: true,
-            callbacks: { label: function (ctx) { return ' ' + ctx.dataset.label + ': ' + fmt.format(ctx.parsed.y); } }
+            backgroundColor: css('--tooltip'), titleColor: '#fff', bodyColor: '#e5e7eb', footerColor: '#fff', padding: 10, cornerRadius: 10,
+            displayColors: true, boxPadding: 4, itemSort: byDataset,
+            callbacks: {
+              label: function (ctx) { return ' ' + ctx.dataset.label + ': ' + fmt.format(ctx.parsed.y); },
+              footer: function (items) {
+                var ch = items.length && items[0].chart;
+                if (!ch || !ch.$stacked) return '';
+                var b = ch.$buckets[items[0].dataIndex];
+                return b ? 'Tổng thư nhận: ' + fmt.format(b.received) : '';
+              }
+            }
           }
         },
         scales: {
-          x: { grid: { display: false }, ticks: { color: css('--muted'), maxRotation: 0, autoSkipPadding: 12 } },
-          y: { beginAtZero: true, ticks: { precision: 0, color: css('--muted') }, grid: { color: css('--line') }, border: { display: false } }
+          x: { stacked: true, grid: { display: false }, ticks: { color: css('--muted'), maxRotation: 0, autoSkipPadding: 12 } },
+          y: { stacked: true, beginAtZero: true, ticks: { precision: 0, color: css('--muted') }, grid: { color: css('--line') }, border: { display: false } }
         },
         onClick: function (evt, els, chart) {
           var pts = chart.getElementsAtEventForMode(evt, 'index', { intersect: false }, false);
@@ -86,6 +153,9 @@
         }
       }
     });
+    c.$sig = sig;
+    c.$stacked = stacked;
+    c.$buckets = buckets;
     c.$onPick = onPick;
     charts[id] = c;
   }
@@ -99,9 +169,10 @@
   var detail = document.getElementById('chart-detail');
   if (detail) {
     var parts = JSON.parse(detail.dataset.parts || '[]');
+    var detailDomains = JSON.parse(detail.dataset.domains || '[]');
     var child = detail.dataset.child;
     window.__mjRedraw = function () {
-      drawChart('chart-detail', parts, child ? function (i) { location.href = BASE + '/stats/day/' + parts[i].key; } : null);
+      drawChart('chart-detail', parts, child ? function (i) { location.href = BASE + '/stats/day/' + parts[i].key; } : null, detailDomains);
     };
     window.__mjRedraw();
     return;
@@ -155,13 +226,58 @@
     if (tl) tl.href = BASE + '/stats/day/' + t.todayKey;
   }
 
+  // Tiêu đề bảng số liệu: thêm một cột cho mỗi domain nhận khi có nhiều domain.
+  function renderHead(s, sp) {
+    var tr = document.querySelector('#series-table thead tr');
+    tr.textContent = '';
+    function th(text, num, slot, title) {
+      var h = el('th', num ? 'num' : null);
+      if (slot !== undefined) h.appendChild(el('span', 'sw sw-' + slot));
+      h.appendChild(document.createTextNode(text));
+      if (title) h.title = title;
+      tr.appendChild(h);
+    }
+    th(PERIOD_COL[s.period]);
+    th('Thư nhận', true);
+    if (sp) {
+      sp.cols.forEach(function (c) { th('@' + c.domain, true, c.slot); });
+      if (sp.hasRest) th('Khác', true, 0, OTHER_TITLE);
+    }
+    th('Lượt truy cập', true); th('Bị chặn', true); th('Thư sai domain', true); th('Dung lượng', true); th('');
+  }
+
+  // Thanh tỷ lệ cuối dòng: một dải gradient, hoặc chia đoạn theo màu domain.
+  function ratioBar(b, k, pct, sp) {
+    var bar = el('span', 'bar');
+    if (!sp) {
+      var i = el('i');
+      i.style.width = pct + '%';
+      bar.appendChild(i);
+      return bar;
+    }
+    var fill = el('span', 'bar-fill');
+    fill.style.width = pct + '%';
+    var segs = sp.cols.map(function (c) { return [c.slot, c.data[k]]; }).concat([[0, sp.rest[k]]]);
+    segs.forEach(function (sg) {
+      if (!sg[1]) return;
+      var seg = el('i', 'sw-' + sg[0]);
+      seg.style.flexGrow = sg[1];
+      fill.appendChild(seg);
+    });
+    bar.classList.add('split-bar');
+    bar.appendChild(fill);
+    return bar;
+  }
+
   function renderSeries(s) {
-    document.getElementById('period-col').textContent = PERIOD_COL[s.period];
+    var domains = s.domains || [];
+    var sp = domains.length > 1 ? splitDomains(s.series, domains) : null;
+    renderHead(s, sp);
     var tbody = document.querySelector('#series-table tbody');
     tbody.textContent = '';
-    var rows = s.series.slice().reverse();
-    var maxV = Math.max.apply(null, rows.map(function (b) { return b.received; }).concat([1]));
-    rows.forEach(function (b) {
+    var maxV = Math.max.apply(null, s.series.map(function (b) { return b.received; }).concat([1]));
+    for (var k = s.series.length - 1; k >= 0; k--) {
+      var b = s.series[k];
       var href = BASE + '/stats/' + s.period + '/' + b.key;
       var tr = tbody.insertRow();
       tr.className = 'row-link';
@@ -169,19 +285,23 @@
       var a = el('a', null, b.label);
       a.href = href;
       tr.insertCell().appendChild(a);
-      [[b.received, true], [b.accesses], [b.blocked], [b.rejected]].forEach(function (v) {
+      var cells = [[b.received, true]];
+      if (sp) {
+        sp.cols.forEach(function (c) { cells.push([c.data[k]]); });
+        if (sp.hasRest) cells.push([sp.rest[k]]);
+      }
+      cells.push([b.accesses], [b.blocked], [b.rejected]);
+      cells.forEach(function (v) {
         var td = tr.insertCell();
         td.className = 'num';
         if (v[1]) td.appendChild(el('b', null, fmt.format(v[0]))); else td.textContent = fmt.format(v[0]);
       });
       var tdB = tr.insertCell(); tdB.className = 'num muted'; tdB.textContent = bytes(b.bytes);
       var tdBar = tr.insertCell(); tdBar.className = 'num';
-      var bar = el('span', 'bar'), i = el('i');
-      i.style.width = Math.round(b.received * 100 / maxV) + '%';
-      bar.appendChild(i); tdBar.appendChild(bar);
-    });
-    drawChart('chart-series', s.series, function (i) { location.href = BASE + '/stats/' + s.period + '/' + s.series[i].key; });
-    drawChart('chart-hourly', s.hourly, function () { location.href = BASE + '/stats/day/' + s.tiles.todayKey; });
+      tdBar.appendChild(ratioBar(b, k, Math.round(b.received * 100 / maxV), sp));
+    }
+    drawChart('chart-series', s.series, function (i) { location.href = BASE + '/stats/' + s.period + '/' + s.series[i].key; }, domains);
+    drawChart('chart-hourly', s.hourly, function () { location.href = BASE + '/stats/day/' + s.tiles.todayKey; }, null);
   }
 
   function renderRank(id, list, hrefFn) {

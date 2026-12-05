@@ -141,6 +141,17 @@ func (d *DB) InsertMessages(ctx context.Context, m NewMessage, mailboxes []strin
 		ids = append(ids, id)
 	}
 	n := int64(len(mailboxes))
+	perDomain := map[string]int64{}
+	for _, mb := range mailboxes {
+		perDomain[MailboxDomain(mb)]++
+	}
+	for dom, k := range perDomain {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO stats_domain_daily (day, domain, received, bytes) VALUES (?, ?, ?, ?)
+			ON CONFLICT(day, domain) DO UPDATE SET received = received + excluded.received, bytes = bytes + excluded.bytes`,
+			day, dom, k, m.Size*k); err != nil {
+			return nil, err
+		}
+	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO stats_daily (day, received, bytes) VALUES (?, ?, ?)
 		ON CONFLICT(day) DO UPDATE SET received = received + excluded.received, bytes = bytes + excluded.bytes`,
 		day, n, m.Size*n); err != nil {
@@ -281,6 +292,7 @@ func (d *DB) Vacuum(ctx context.Context, maxPages int) error {
 // Filter là điều kiện tìm thư trong trang quản trị.
 type Filter struct {
 	Mailbox string // khớp chính xác
+	Domain  string // domain nhận, ví dụ "mail-jp.net" (khớp chính xác phần sau @)
 	Query   string // tìm trong địa chỉ nhận, người gửi, tiêu đề
 	From    int64  // received_at >= From (unix giây, 0 = bỏ qua)
 	To      int64  // received_at < To (0 = bỏ qua)
@@ -288,9 +300,21 @@ type Filter struct {
 	Limit   int
 }
 
-func likeEscape(s string) string {
-	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
-	return "%" + r.Replace(s) + "%"
+var likeReplacer = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
+func likeEscape(s string) string { return "%" + likeReplacer.Replace(s) + "%" }
+
+// domainPattern là mẫu LIKE khớp mọi hộp thư thuộc domain (…@domain).
+func domainPattern(domain string) string {
+	return "%@" + likeReplacer.Replace(strings.ToLower(strings.TrimSpace(domain)))
+}
+
+// MailboxDomain trả phần domain của địa chỉ hộp thư (sau dấu @ cuối cùng).
+func MailboxDomain(mailbox string) string {
+	if i := strings.LastIndexByte(mailbox, '@'); i >= 0 {
+		return mailbox[i+1:]
+	}
+	return ""
 }
 
 func (f Filter) where() (string, []any) {
@@ -299,6 +323,10 @@ func (f Filter) where() (string, []any) {
 	if f.Mailbox != "" {
 		conds = append(conds, "mailbox = ?")
 		args = append(args, f.Mailbox)
+	}
+	if f.Domain != "" {
+		conds = append(conds, `mailbox LIKE ? ESCAPE '\'`)
+		args = append(args, domainPattern(f.Domain))
 	}
 	if q := strings.TrimSpace(f.Query); q != "" {
 		l := likeEscape(strings.ToLower(q))
@@ -349,11 +377,21 @@ type MailboxInfo struct {
 }
 
 // ListMailboxes trả một trang hộp thư đang có thư (hộp thư nhận gần nhất trước).
-func (d *DB) ListMailboxes(ctx context.Context, q string, offset, limit int) ([]MailboxInfo, int64, error) {
-	where, args := "", []any{}
+// q lọc theo chuỗi con của địa chỉ, domain lọc theo domain nhận; rỗng = bỏ qua.
+func (d *DB) ListMailboxes(ctx context.Context, q, domain string, offset, limit int) ([]MailboxInfo, int64, error) {
+	var conds []string
+	var args []any
 	if q = strings.TrimSpace(strings.ToLower(q)); q != "" {
-		where = ` WHERE mailbox LIKE ? ESCAPE '\'`
+		conds = append(conds, `mailbox LIKE ? ESCAPE '\'`)
 		args = append(args, likeEscape(q))
+	}
+	if domain = strings.TrimSpace(domain); domain != "" {
+		conds = append(conds, `mailbox LIKE ? ESCAPE '\'`)
+		args = append(args, domainPattern(domain))
+	}
+	where := ""
+	if len(conds) > 0 {
+		where = " WHERE " + strings.Join(conds, " AND ")
 	}
 	var total int64
 	if err := d.r.QueryRowContext(ctx, `SELECT COUNT(DISTINCT mailbox) FROM messages`+where, args...).Scan(&total); err != nil {

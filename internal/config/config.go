@@ -7,12 +7,16 @@ import (
 	"log/slog"
 	"net/netip"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"mailjp/internal/mailaddr"
 )
+
+// DefaultReserved là danh sách tên hộp thư dành riêng mặc định (RESERVED_MAILBOXES).
+const DefaultReserved = "admin,administrator,webmaster,hostmaster,postmaster,abuse,security,root"
 
 // Config chứa toàn bộ cấu hình runtime.
 type Config struct {
@@ -23,8 +27,12 @@ type Config struct {
 
 	SiteName    string   // tên hiển thị, ví dụ "mail-jp.net"
 	SiteURL     string   // URL gốc, ví dụ "https://mail-jp.net" (dùng trong tài liệu API)
-	MailDomains []string // domain nhận mail, ví dụ ["flashmail.pro"]
-	AdminPath   string   // đường dẫn trang quản trị, ví dụ "/admin"
+	MailDomains []string // domain nhận mail, ví dụ ["flashmail.pro", "mail-jp.net"]; domain đầu là mặc định
+	// Reserved là các tên hộp thư dành riêng (admin, postmaster…): vẫn nhận thư nhưng
+	// người dùng không mở được, chỉ admin xem. Chống việc dùng hộp thư công khai
+	// để nhận email xác minh quyền sở hữu domain (cấp chứng chỉ, đăng ký dịch vụ…).
+	Reserved  []string
+	AdminPath string // đường dẫn trang quản trị, ví dụ "/admin"
 
 	AdminPasswordHash string
 	APIKey            string
@@ -78,7 +86,7 @@ func Load(requireSecrets bool) (*Config, error) {
 		RealIPHeader:       env("REAL_IP_HEADER", "X-Forwarded-For"),
 	}
 
-	for _, d := range strings.Split(env("MAIL_DOMAINS", "flashmail.pro"), ",") {
+	for _, d := range strings.Split(env("MAIL_DOMAINS", "flashmail.pro,mail-jp.net"), ",") {
 		d = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(d), "."))
 		if d == "" {
 			continue
@@ -87,10 +95,23 @@ func Load(requireSecrets bool) (*Config, error) {
 			errs = append(errs, fmt.Errorf("MAIL_DOMAINS: %q không phải tên miền hợp lệ", d))
 			continue
 		}
+		if slices.Contains(c.MailDomains, d) {
+			continue // bỏ domain lặp lại
+		}
 		c.MailDomains = append(c.MailDomains, d)
 	}
 	if len(c.MailDomains) == 0 {
 		errs = append(errs, errors.New("MAIL_DOMAINS trống"))
+	}
+	// Mặc định: các tên mà tổ chức cấp chứng chỉ (CA/B Baseline Requirements 3.2.2.4.4)
+	// và nhà đăng ký tên miền dùng để xác minh quyền sở hữu domain. "-" = tắt.
+	if v := env("RESERVED_MAILBOXES", DefaultReserved); v != "-" {
+		for _, l := range strings.Split(v, ",") {
+			l = strings.ToLower(strings.TrimSpace(l))
+			if l != "" && !slices.Contains(c.Reserved, l) {
+				c.Reserved = append(c.Reserved, l)
+			}
+		}
 	}
 
 	switch c.AdminPath {

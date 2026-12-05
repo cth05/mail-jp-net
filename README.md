@@ -1,29 +1,32 @@
 # mail-jp.net
 
-Dịch vụ hộp thư tạm cho domain **@flashmail.pro**, chạy tại **https://mail-jp.net**.
+Dịch vụ hộp thư tạm cho hai domain **@flashmail.pro** và **@mail-jp.net**, chạy tại **https://mail-jp.net**.
 
 Toàn bộ hệ thống là **một file chạy Go duy nhất**: SMTP server nhận mail, trang người dùng, trang quản trị và REST API ẩn cho admin. Dữ liệu lưu trong SQLite. HTTPS do Caddy đảm nhận. Công nghệ giống dự án tham khảo [cth05/tempmail](https://github.com/cth05/tempmail).
 
 ## Tính năng
 
 **Trang người dùng** (`/`)
-- Nhập tên hộp thư rồi bấm **Truy cập**. Nút được bảo vệ bằng **Google reCAPTCHA** (v2 hoặc v3) và **giới hạn tốc độ theo IP**: số lần truy cập mỗi phút và số hộp thư khác nhau mỗi giờ, để chặn quét hàng loạt.
+- Nhập tên hộp thư, chọn domain (`@flashmail.pro` hoặc `@mail-jp.net`) rồi bấm **Truy cập**. Nút được bảo vệ bằng **Google reCAPTCHA** (v2 hoặc v3) và **giới hạn tốc độ theo IP**: số lần truy cập mỗi phút và số hộp thư khác nhau mỗi giờ, để chặn quét hàng loạt.
 - Hộp thư cập nhật tức thì bằng long-poll. Khi có thư mới, trang hiện **popup kèm âm thanh**, cập nhật số chưa đọc trên tiêu đề tab và gửi thông báo desktop (nếu người dùng cho phép).
 - Xem thư HTML an toàn (iframe sandbox, không chạy script), xem bản văn bản, tải tệp đính kèm, xoá thư.
 - Giao diện sáng/tối, tiếng Việt / English / 日本語, có hiệu ứng mượt, hỗ trợ điện thoại.
 
 **Trang quản trị** (`ADMIN_PATH`, mặc định `/admin`)
 - Truy cập **toàn bộ thư** trong hệ thống: tìm theo người nhận, người gửi, tiêu đề, khoảng ngày; xem HTML, văn bản, mã nguồn; tải `.eml` và tệp đính kèm; xoá thư hoặc cả hộp thư.
-- **Thống kê theo ngày / tuần / tháng** bằng biểu đồ và bảng số liệu: thư nhận, dung lượng, lượt truy cập, lượt bị chặn, thư sai domain. Bấm vào từng cột để xem chi tiết: một ngày theo từng giờ, một tuần hoặc tháng theo từng ngày, kèm top hộp thư, top domain gửi và danh sách thư.
+- **Thống kê theo ngày / tuần / tháng** bằng biểu đồ và bảng số liệu: thư nhận (tách theo từng domain nhận), dung lượng, lượt truy cập, lượt bị chặn, thư sai domain. Lọc thư và hộp thư theo domain. Bấm vào từng cột để xem chi tiết: một ngày theo từng giờ, một tuần hoặc tháng theo từng ngày, kèm top hộp thư, top domain gửi và danh sách thư.
 - Đổi mật khẩu, tạo API key mới, xem tài liệu API.
 
 **REST API ẩn cho admin** (`/api/admin/v1`)
 - Không có liên kết hay JavaScript nào phía người dùng gọi tới. Thiếu hoặc sai API key thì nhận `404 page not found`, giống hệt đường dẫn không tồn tại.
-- `GET /api/admin/v1/messages?email=abc` lấy thư theo tên email. Hỗ trợ long-poll `since` + `wait` để chờ mã OTP.
+- `GET /api/admin/v1/messages?email=abc@mail-jp.net` lấy thư theo địa chỉ email (chỉ ghi `abc` thì hiểu là `abc@flashmail.pro`). Hỗ trợ long-poll `since` + `wait` để chờ mã OTP.
 - Có thể giới hạn IP bằng `ADMIN_API_ALLOW_IPS`.
 
 **Lưu trữ**
 - Thư lưu **tối đa 7 ngày** (`MAIL_RETENTION`), sau đó tự động bị xoá và dung lượng được trả lại. Số liệu thống kê vẫn được giữ.
+
+**Bảo vệ domain**
+- Các hộp thư như `admin@`, `postmaster@`, `webmaster@`… (`RESERVED_MAILBOXES`) vẫn nhận thư nhưng chỉ admin xem được, để không ai dùng hộp thư công khai nhận email xác minh quyền sở hữu domain.
 
 ## Cấu trúc
 
@@ -57,7 +60,7 @@ mkdir -p data && chown 65532:65532 data
 docker compose up -d --build
 ```
 
-DNS cần có: `A mail-jp.net`, `A mx.flashmail.pro` → IP VPS và `MX flashmail.pro` → `mx.flashmail.pro`.
+DNS cần có: `A mail-jp.net`, `A mx.flashmail.pro` → IP VPS; `MX flashmail.pro` và `MX mail-jp.net` → `mx.flashmail.pro`; nên thêm `CAA` chỉ cho phép Let's Encrypt. Chi tiết ở mục 2 của hướng dẫn.
 
 ## Phát triển
 
@@ -69,7 +72,7 @@ make test     # go test -race ./...
 make docker   # build image
 ```
 
-Gửi thư thử: `swaks --to test@flashmail.pro --server localhost:2525`.
+Gửi thư thử: `swaks --to test@flashmail.pro --server localhost:2525` hoặc `swaks --to test@mail-jp.net --server localhost:2525`.
 
 ## Ví dụ API
 
@@ -77,8 +80,10 @@ Gửi thư thử: `swaks --to test@flashmail.pro --server localhost:2525`.
 KEY=...   # API key
 # Lấy thư của abc@flashmail.pro, chờ tối đa 25 giây nếu chưa có thư
 curl -s -H "X-API-Key: $KEY" 'https://mail-jp.net/api/admin/v1/messages?email=abc&wait=25'
-# Tìm trong toàn bộ thư
-curl -s -H "X-API-Key: $KEY" 'https://mail-jp.net/api/admin/v1/messages?q=OTP&from=2026-12-01'
+# Lấy thư của abc@mail-jp.net (hộp thư khác với abc@flashmail.pro)
+curl -s -H "X-API-Key: $KEY" 'https://mail-jp.net/api/admin/v1/messages?email=abc@mail-jp.net&wait=25'
+# Tìm trong toàn bộ thư; domain= để chỉ lấy thư gửi tới một domain
+curl -s -H "X-API-Key: $KEY" 'https://mail-jp.net/api/admin/v1/messages?q=OTP&domain=mail-jp.net&from=2026-12-01'
 # Thống kê 12 tuần gần nhất
 curl -s -H "X-API-Key: $KEY" 'https://mail-jp.net/api/admin/v1/stats?period=week&n=12'
 ```

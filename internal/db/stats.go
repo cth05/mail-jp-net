@@ -106,9 +106,43 @@ func (d *DB) TotalAllTime(ctx context.Context) (DayRow, error) {
 	return r, err
 }
 
+// DomainCount là số thư nhận của một domain nhận.
+type DomainCount struct {
+	Domain   string `json:"domain"`
+	Received int64  `json:"received"`
+	Bytes    int64  `json:"bytes"`
+}
+
+// DomainDailyRange trả số thư nhận theo domain của các ngày trong [fromDay, toDay]:
+// ngày → domain → số liệu. Chỉ gồm ngày/domain có dữ liệu.
+func (d *DB) DomainDailyRange(ctx context.Context, fromDay, toDay string) (map[string]map[string]DomainCount, error) {
+	rows, err := d.r.QueryContext(ctx, `SELECT day, domain, received, bytes FROM stats_domain_daily
+		WHERE day BETWEEN ? AND ?`, fromDay, toDay)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]map[string]DomainCount{}
+	for rows.Next() {
+		var day string
+		var c DomainCount
+		if err := rows.Scan(&day, &c.Domain, &c.Received, &c.Bytes); err != nil {
+			return nil, err
+		}
+		if out[day] == nil {
+			out[day] = map[string]DomainCount{}
+		}
+		out[day][c.Domain] = c
+	}
+	return out, rows.Err()
+}
+
 // PruneStats xóa thống kê cũ hơn ngày/giờ cho trước.
 func (d *DB) PruneStats(ctx context.Context, beforeDay, beforeHour string) error {
 	if _, err := d.w.ExecContext(ctx, `DELETE FROM stats_daily WHERE day < ?`, beforeDay); err != nil {
+		return err
+	}
+	if _, err := d.w.ExecContext(ctx, `DELETE FROM stats_domain_daily WHERE day < ?`, beforeDay); err != nil {
 		return err
 	}
 	_, err := d.w.ExecContext(ctx, `DELETE FROM stats_hourly WHERE hour < ?`, beforeHour)

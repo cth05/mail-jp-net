@@ -4,12 +4,12 @@
 // định như đường dẫn không tồn tại.
 //
 //	GET    /api/admin/v1/messages?email=&since=&wait=&limit=      thư của một hộp thư (đầy đủ nội dung)
-//	GET    /api/admin/v1/messages?q=&from=&to=&limit=&offset=     tìm thư trong toàn hệ thống
+//	GET    /api/admin/v1/messages?q=&domain=&from=&to=&limit=&offset=  tìm thư trong toàn hệ thống
 //	GET    /api/admin/v1/messages/{id}                            một thư
 //	GET    /api/admin/v1/messages/{id}/raw                        mail gốc (.eml)
 //	GET    /api/admin/v1/messages/{id}/attachments/{idx}          tệp đính kèm
 //	DELETE /api/admin/v1/messages/{id}                            xóa thư
-//	GET    /api/admin/v1/mailboxes?q=&limit=&offset=              danh sách hộp thư
+//	GET    /api/admin/v1/mailboxes?q=&domain=&limit=&offset=      danh sách hộp thư
 //	DELETE /api/admin/v1/mailboxes/{email}                        xóa cả hộp thư
 //	GET    /api/admin/v1/stats?period=day|week|month&n=           thống kê
 package adminapi
@@ -204,7 +204,12 @@ func (h *Handler) listMessages(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "invalid_date")
 		return
 	}
-	list, total, err := h.DB.SearchMessages(r.Context(), db.Filter{Query: q.Get("q"), From: from, To: to, Offset: offset, Limit: limit})
+	domain, ok := domainParam(q.Get("domain"))
+	if !ok {
+		httpx.Error(w, http.StatusBadRequest, "invalid_domain")
+		return
+	}
+	list, total, err := h.DB.SearchMessages(r.Context(), db.Filter{Query: q.Get("q"), Domain: domain, From: from, To: to, Offset: offset, Limit: limit})
 	if err != nil {
 		h.fail(w, err)
 		return
@@ -288,7 +293,12 @@ func (h *Handler) listMailboxes(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "invalid_paging")
 		return
 	}
-	list, total, err := h.DB.ListMailboxes(r.Context(), r.URL.Query().Get("q"), offset, limit)
+	domain, ok := domainParam(r.URL.Query().Get("domain"))
+	if !ok {
+		httpx.Error(w, http.StatusBadRequest, "invalid_domain")
+		return
+	}
+	list, total, err := h.DB.ListMailboxes(r.Context(), r.URL.Query().Get("q"), domain, offset, limit)
 	if err != nil {
 		h.fail(w, err)
 		return
@@ -335,7 +345,16 @@ func (h *Handler) getStats(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"status": "ok", "period": period, "buckets": series, "stored": ov})
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"status": "ok", "period": period, "domains": h.Domains, "buckets": series, "stored": ov})
+}
+
+// domainParam chuẩn hoá tham số domain (bỏ @ ở đầu, chữ thường). Rỗng = không lọc.
+func domainParam(v string) (string, bool) {
+	v = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(v), "@"))
+	if v == "" {
+		return "", true
+	}
+	return v, mailaddr.ValidHost(v)
 }
 
 func (h *Handler) fail(w http.ResponseWriter, err error) {

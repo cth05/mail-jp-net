@@ -54,6 +54,7 @@ type Handler struct {
 	MaxWait   time.Duration
 	APIAllow  []netip.Prefix
 	SMTPHost  string
+	Reserved  []string // tên hộp thư dành riêng (người dùng không mở được)
 	Started   time.Time
 	Log       *slog.Logger
 
@@ -78,6 +79,15 @@ func (h *Handler) Init() error {
 		"esc":     url.PathEscape,
 		"q":       url.QueryEscape,
 		"add":     func(a, b int) int { return a + b },
+		// domcount trả số thư nhận của domain trong danh sách theo domain của một khoảng.
+		"domcount": func(list []db.DomainCount, dom string) int64 {
+			for _, c := range list {
+				if c.Domain == dom {
+					return c.Received
+				}
+			}
+			return 0
+		},
 		"pct": func(a, b int64) int {
 			if b <= 0 {
 				return 0

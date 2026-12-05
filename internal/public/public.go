@@ -1,4 +1,4 @@
-// Package public là trang người dùng: nhập địa chỉ @flashmail.pro, xác minh
+// Package public là trang người dùng: nhập địa chỉ (@flashmail.pro, @mail-jp.net…), xác minh
 // Google reCAPTCHA (kèm giới hạn tốc độ theo IP để chống dò hàng loạt), rồi xem
 // hộp thư với thông báo thư mới theo thời gian thực (long-poll).
 package public
@@ -43,6 +43,7 @@ type Options struct {
 	DB       *db.DB
 	Hub      *hub.Hub
 	Domains  mailaddr.Domains
+	Reserved []string // tên hộp thư dành riêng: người dùng không mở được (xem config.Reserved)
 	Captcha  *captcha.Verifier
 	Counters *stats.Counters
 	Tokens   *Tokens
@@ -66,6 +67,7 @@ type Handler struct {
 	access   *ratelimit.Limiter
 	api      *ratelimit.Limiter
 	distinct *ratelimit.Distinct
+	reserved map[string]bool
 	page     *template.Template
 }
 
@@ -78,13 +80,24 @@ func New(o Options) (*Handler, error) {
 		return nil, err
 	}
 	burst := max(o.AccessPerMinute/2, 3)
+	reserved := map[string]bool{}
+	for _, l := range o.Reserved {
+		reserved[strings.ToLower(l)] = true
+	}
 	return &Handler{
 		Options:  o,
 		access:   ratelimit.New(o.AccessPerMinute, min(burst, o.AccessPerMinute)),
 		api:      ratelimit.New(o.APIPerMinute, max(o.APIPerMinute/2, 10)),
 		distinct: ratelimit.NewDistinct(o.MailboxesPerHour, time.Hour),
+		reserved: reserved,
 		page:     t,
 	}, nil
+}
+
+// isReserved cho biết địa chỉ (đã chuẩn hoá) có phần tên nằm trong danh sách dành riêng.
+func (h *Handler) isReserved(addr string) bool {
+	at := strings.LastIndexByte(addr, '@')
+	return at > 0 && h.reserved[addr[:at]]
 }
 
 // Register gắn route vào mux.
@@ -122,6 +135,8 @@ type pageData struct {
 	SiteName         string
 	Domains          []string
 	DomainsJSON      string
+	DomainsText      string // "@flashmail.pro, @mail-jp.net" cho tiêu đề và mô tả trang
+	ReservedJSON     string // tên dành riêng, để trang báo lỗi ngay trước khi làm captcha
 	RecaptchaSiteKey string
 	RecaptchaVersion string
 	RetentionDays    int
@@ -130,8 +145,10 @@ type pageData struct {
 
 func (h *Handler) index(w http.ResponseWriter, r *http.Request) {
 	dj, _ := json.Marshal(h.Domains)
+	rj, _ := json.Marshal(append([]string{}, h.Reserved...))
 	data := pageData{
-		SiteName: h.SiteName, Domains: h.Domains, DomainsJSON: string(dj),
+		SiteName: h.SiteName, Domains: h.Domains, DomainsJSON: string(dj), DomainsText: "@" + strings.Join(h.Domains, ", @"),
+		ReservedJSON:     string(rj),
 		RecaptchaSiteKey: h.RecaptchaSiteKey, RecaptchaVersion: h.RecaptchaVersion,
 		RetentionDays: int(math.Round(h.Retention.Hours() / 24)), MaxWait: int(h.MaxWait.Seconds()),
 	}
@@ -193,6 +210,11 @@ func (h *Handler) postAccess(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "domain_not_allowed", "domains", h.Domains)
 		return
 	}
+	if h.isReserved(addr) {
+		h.Log.Info("chặn mở hộp thư dành riêng", "ip", ip, "mailbox", addr)
+		httpx.Error(w, http.StatusForbidden, "reserved_mailbox")
+		return
+	}
 	if !h.distinct.Check(ip, addr) {
 		h.Counters.Blocked()
 		h.Log.Warn("IP mở quá nhiều hộp thư", "ip", ip)
@@ -235,7 +257,7 @@ func (h *Handler) withMailbox(next mailboxHandler) http.HandlerFunc {
 		}
 		tok, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		addr, ok := h.Tokens.Verify(strings.TrimSpace(tok))
-		if !ok {
+		if !ok || h.isReserved(addr) {
 			httpx.Error(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}

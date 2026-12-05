@@ -127,12 +127,93 @@ func TestSearchAndMailboxes(t *testing.T) {
 	if _, total, _ := d.SearchMessages(ctx, Filter{Mailbox: "bob@flashmail.pro", Limit: 1}); total != 2 {
 		t.Fatalf("lọc hộp thư: %d", total)
 	}
-	mbs, total, err := d.ListMailboxes(ctx, "", 0, 10)
+	mbs, total, err := d.ListMailboxes(ctx, "", "", 0, 10)
 	if err != nil || total != 2 || mbs[0].Address != "bob@flashmail.pro" || mbs[0].Count != 2 {
 		t.Fatalf("mailboxes: %+v %d %v", mbs, total, err)
 	}
 	top, _ := d.TopSenders(ctx, 0, now.Unix()+1, 5)
 	if len(top) != 1 || top[0].Key != "shop.jp" || top[0].N != 3 {
 		t.Fatalf("top senders: %+v", top)
+	}
+}
+
+func TestDomainFilterAndStats(t *testing.T) {
+	ctx := context.Background()
+	d := openTest(t)
+	now := time.Now()
+	ins := func(subject string, to ...string) {
+		t.Helper()
+		if _, err := d.InsertMessages(ctx, msg(subject, now), to, "2026-12-05", "2026-12-05 10", 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ins("A", "alice@flashmail.pro")
+	ins("B1", "bob@mail-jp.net")
+	ins("B2", "bob@mail-jp.net")
+	ins("C", "carol@mail-jp.net")
+	ins("X", "x@flashmail.pro", "y@mail-jp.net") // một thư, hai người nhận ở hai domain
+
+	cases := []struct {
+		domain string
+		want   int64
+	}{
+		{"mail-jp.net", 4}, {"MAIL-JP.NET", 4}, {"flashmail.pro", 2},
+		{"jp.net", 0},      // phải khớp nguyên domain, không khớp đuôi "mail-jp.net"
+		{"mail_jp.net", 0}, // "_" là ký tự thường, không phải ký tự đại diện của LIKE
+		{"other.example", 0},
+	}
+	for _, c := range cases {
+		if _, total, err := d.SearchMessages(ctx, Filter{Domain: c.domain}); err != nil || total != c.want {
+			t.Errorf("Filter.Domain=%q: total=%d err=%v, muốn %d", c.domain, total, err, c.want)
+		}
+	}
+	if _, total, _ := d.SearchMessages(ctx, Filter{Domain: "mail-jp.net", Query: "b"}); total != 2 {
+		t.Errorf("domain + từ khoá: %d", total)
+	}
+	mbs, total, err := d.ListMailboxes(ctx, "", "mail-jp.net", 0, 10)
+	if err != nil || total != 3 || len(mbs) != 3 {
+		t.Fatalf("ListMailboxes theo domain: %+v %d %v", mbs, total, err)
+	}
+	for _, m := range mbs {
+		if MailboxDomain(m.Address) != "mail-jp.net" {
+			t.Errorf("hộp thư sai domain: %s", m.Address)
+		}
+	}
+	if mbs, total, _ := d.ListMailboxes(ctx, "ali", "flashmail.pro", 0, 10); total != 1 || mbs[0].Address != "alice@flashmail.pro" {
+		t.Errorf("q + domain: %+v %d", mbs, total)
+	}
+	if _, total, _ := d.ListMailboxes(ctx, "ali", "mail-jp.net", 0, 10); total != 0 {
+		t.Errorf("q + domain khác: %d", total)
+	}
+
+	byDay, err := d.DomainDailyRange(ctx, "2026-12-01", "2026-12-31")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := byDay["2026-12-05"]
+	if got["flashmail.pro"].Received != 2 || got["mail-jp.net"].Received != 4 || len(got) != 2 {
+		t.Errorf("stats_domain_daily = %+v", got)
+	}
+	if got["mail-jp.net"].Bytes != 400 {
+		t.Errorf("bytes theo domain = %d, muốn 400 (4 người nhận × 100)", got["mail-jp.net"].Bytes)
+	}
+	daily, _ := d.DailyRange(ctx, "2026-12-05", "2026-12-05")
+	if daily["2026-12-05"].Received != 6 {
+		t.Errorf("tổng thư nhận = %d, phải bằng tổng theo domain (6)", daily["2026-12-05"].Received)
+	}
+
+	if err := d.PruneStats(ctx, "2026-12-06", "2026-12-06 00"); err != nil {
+		t.Fatal(err)
+	}
+	if byDay, _ = d.DomainDailyRange(ctx, "2026-12-01", "2026-12-31"); len(byDay) != 0 {
+		t.Errorf("PruneStats phải xoá cả thống kê theo domain: %+v", byDay)
+	}
+}
+
+func TestMailboxDomain(t *testing.T) {
+	for in, want := range map[string]string{"a@b.c": "b.c", "x@y@mail-jp.net": "mail-jp.net", "noat": ""} {
+		if got := MailboxDomain(in); got != want {
+			t.Errorf("MailboxDomain(%q) = %q, muốn %q", in, got, want)
+		}
 	}
 }

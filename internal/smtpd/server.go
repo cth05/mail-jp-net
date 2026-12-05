@@ -1,5 +1,5 @@
 // Package smtpd là SMTP server chỉ nhận mail cho các domain đã cấu hình
-// (catch-all: mọi địa chỉ @flashmail.pro đều nhận được thư), không chuyển tiếp,
+// (catch-all: mọi địa chỉ @flashmail.pro, @mail-jp.net… đều nhận được thư), không chuyển tiếp,
 // không AUTH. Thư được parse và ghi xuống SQLite trước khi trả 250.
 package smtpd
 

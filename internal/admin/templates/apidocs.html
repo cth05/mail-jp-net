@@ -8,6 +8,7 @@
     <li>Xác thực: header <code>X-API-Key: &lt;key&gt;</code> (hoặc <code>Authorization: Bearer &lt;key&gt;</code>). Tạo key mới ở trang <a href="{{p "/settings"}}">Cài đặt</a>.</li>
     <li>IP được phép: {{if $d.Allow}}{{range $i, $a := $d.Allow}}{{if $i}}, {{end}}<code>{{$a}}</code>{{end}}{{else}}mọi IP (đặt <code>ADMIN_API_ALLOW_IPS</code> trong <code>.env</code> để giới hạn){{end}}.</li>
     <li>Mọi response là JSON có trường <code>status</code>: <code>ok</code>, <code>empty</code> hoặc <code>error</code> (kèm <code>error</code> là mã lỗi).</li>
+    <li>Domain nhận mail: {{range $i, $x := $d.Domains}}{{if $i}}, {{end}}<code>@{{$x}}</code>{{end}}.{{if $d.Alt}} Mỗi domain là một không gian hộp thư riêng: <code>abc@{{$d.Domain}}</code> và <code>abc@{{$d.Alt}}</code> là hai hộp thư khác nhau.{{end}} Khi chỉ ghi phần tên (<code>abc</code>), API hiểu là <code>abc@{{$d.Domain}}</code>.</li>
     <li>Thời gian là unix giây. Thư lưu tối đa {{$d.Retention}} ngày.</li>
   </ul>
 </section>
@@ -16,12 +17,13 @@
   <summary><span class="method get">GET</span><code>{{$d.Prefix}}/messages?email=</code><span class="muted">Lấy thư theo địa chỉ email</span></summary>
   <div class="ep-body">
     <table class="table params">
-      <tr><td><code>email</code></td><td>Bắt buộc. Địa chỉ đầy đủ <code>abc@{{$d.Domain}}</code> hoặc chỉ phần tên <code>abc</code>.</td></tr>
+      <tr><td><code>email</code></td><td>Bắt buộc. Địa chỉ đầy đủ {{range $i, $x := $d.Domains}}{{if $i}} hoặc {{end}}<code>abc@{{$x}}</code>{{end}}, hoặc chỉ phần tên <code>abc</code> (= <code>abc@{{$d.Domain}}</code>). Địa chỉ sai định dạng trả <code>400 invalid_email</code>.</td></tr>
       <tr><td><code>since</code></td><td>Chỉ lấy thư có <code>id</code> lớn hơn giá trị này (id luôn tăng dần).</td></tr>
       <tr><td><code>wait</code></td><td>0–{{$d.MaxWait}} giây. Nếu chưa có thư, giữ kết nối chờ tới khi có thư mới (long-poll).</td></tr>
       <tr><td><code>limit</code></td><td>1–500, mặc định 50. Thư mới nhất trước.</td></tr>
     </table>
-    <pre class="code">curl -s -H "X-API-Key: $KEY" '{{$d.BaseURL}}{{$d.Prefix}}/messages?email=abc@{{$d.Domain}}&amp;wait={{$d.MaxWait}}'</pre>
+    <pre class="code">curl -s -H "X-API-Key: $KEY" '{{$d.BaseURL}}{{$d.Prefix}}/messages?email=abc@{{$d.Domain}}&amp;wait={{$d.MaxWait}}'{{if $d.Alt}}
+curl -s -H "X-API-Key: $KEY" '{{$d.BaseURL}}{{$d.Prefix}}/messages?email=abc@{{$d.Alt}}&amp;wait={{$d.MaxWait}}'{{end}}</pre>
     <pre class="code">{
   "status": "ok",
   "email": "abc@{{$d.Domain}}",
@@ -40,15 +42,17 @@
 </details>
 
 <details class="ep card">
-  <summary><span class="method get">GET</span><code>{{$d.Prefix}}/messages?q=&amp;from=&amp;to=</code><span class="muted">Tìm thư trong toàn hệ thống</span></summary>
+  <summary><span class="method get">GET</span><code>{{$d.Prefix}}/messages?q=&amp;domain=&amp;from=&amp;to=</code><span class="muted">Tìm thư trong toàn hệ thống</span></summary>
   <div class="ep-body">
     <table class="table params">
       <tr><td><code>q</code></td><td>Tìm trong địa chỉ nhận, người gửi, tiêu đề.</td></tr>
+      <tr><td><code>domain</code></td><td>Chỉ lấy thư gửi tới domain này, vd. <code>{{if $d.Alt}}{{$d.Alt}}{{else}}{{$d.Domain}}{{end}}</code>. Sai định dạng trả <code>400 invalid_domain</code>.</td></tr>
       <tr><td><code>from</code>, <code>to</code></td><td>Ngày <code>YYYY-MM-DD</code> (tính cả ngày <code>to</code>) hoặc unix giây.</td></tr>
       <tr><td><code>limit</code>, <code>offset</code></td><td>Phân trang, <code>limit</code> tối đa 500.</td></tr>
     </table>
     <pre class="code">curl -s -H "X-API-Key: $KEY" '{{$d.BaseURL}}{{$d.Prefix}}/messages?q=google&amp;from=2026-12-01&amp;limit=20'
-# {"status":"ok","total":42,"offset":0,"limit":20,"messages":[{ ...thông tin rút gọn, không có text/html... }]}</pre>
+# {"status":"ok","total":42,"offset":0,"limit":20,"messages":[{ ...thông tin rút gọn, không có text/html... }]}{{if $d.Alt}}
+curl -s -H "X-API-Key: $KEY" '{{$d.BaseURL}}{{$d.Prefix}}/messages?domain={{$d.Alt}}&amp;from=2026-12-01'{{end}}</pre>
   </div>
 </details>
 
@@ -80,8 +84,15 @@
 
 <details class="ep card">
   <summary><span class="method get">GET</span><code>{{$d.Prefix}}/mailboxes</code><span class="muted">Danh sách hộp thư đang có thư</span></summary>
-  <div class="ep-body"><pre class="code">curl -s -H "X-API-Key: $KEY" '{{$d.BaseURL}}{{$d.Prefix}}/mailboxes?q=abc&amp;limit=50&amp;offset=0'
-# {"status":"ok","total":3,"mailboxes":[{"address":"abc@{{$d.Domain}}","count":5,"unread":2,"size":120394,"firstReceived":1796371200,"lastReceived":1796380000}]}</pre></div>
+  <div class="ep-body">
+    <table class="table params">
+      <tr><td><code>q</code></td><td>Lọc theo một phần địa chỉ.</td></tr>
+      <tr><td><code>domain</code></td><td>Chỉ lấy hộp thư thuộc domain này. Sai định dạng trả <code>400 invalid_domain</code>.</td></tr>
+      <tr><td><code>limit</code>, <code>offset</code></td><td>Phân trang, <code>limit</code> tối đa 500.</td></tr>
+    </table>
+    <pre class="code">curl -s -H "X-API-Key: $KEY" '{{$d.BaseURL}}{{$d.Prefix}}/mailboxes?q=abc&amp;limit=50&amp;offset=0'
+# {"status":"ok","total":3,"mailboxes":[{"address":"abc@{{$d.Domain}}","count":5,"unread":2,"size":120394,"firstReceived":1796371200,"lastReceived":1796380000}]}{{if $d.Alt}}
+curl -s -H "X-API-Key: $KEY" '{{$d.BaseURL}}{{$d.Prefix}}/mailboxes?domain={{$d.Alt}}'{{end}}</pre></div>
 </details>
 
 <details class="ep card">
@@ -98,9 +109,13 @@
       <tr><td><code>n</code></td><td>Số khoảng muốn lấy, 1–366.</td></tr>
     </table>
     <pre class="code">curl -s -H "X-API-Key: $KEY" '{{$d.BaseURL}}{{$d.Prefix}}/stats?period=week&amp;n=4'
-# {"status":"ok","period":"week","stored":{"messages":812,"mailboxes":233,...},
+# {"status":"ok","period":"week","domains":[{{range $i, $x := $d.Domains}}{{if $i}},{{end}}"{{$x}}"{{end}}],
+#  "stored":{"messages":812,"mailboxes":233,...},
 #  "buckets":[{"key":"2026-11-30","label":"30/11–06/12","start":...,"end":...,
-#              "received":1520,"rejected":12,"bytes":81234567,"accesses":980,"blocked":7}, ...]}</pre>
+#              "received":1520,"rejected":12,"bytes":81234567,"accesses":980,"blocked":7,
+#              "domains":[{{range $i, $x := $d.Domains}}{{if $i}},
+#                         {{end}}{"domain":"{{$x}}","received":{{if $i}}520{{else}}1000{{end}},"bytes":{{if $i}}27612345{{else}}53622222{{end}}}{{end}}]}, ...]}</pre>
+    <p class="muted small"><code>domains</code> trong mỗi khoảng là số thư nhận theo domain nhận (chỉ có domain có thư). Thư nhận trước khi có thống kê theo domain không nằm trong danh sách này, nên tổng của <code>domains</code> có thể nhỏ hơn <code>received</code>.</p>
   </div>
 </details>
 

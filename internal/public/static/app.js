@@ -7,6 +7,7 @@
   var CFG = {
     site: body.dataset.site || 'mail-jp.net',
     domains: JSON.parse(body.dataset.domains || '["flashmail.pro"]'),
+    reserved: JSON.parse(body.dataset.reserved || '[]'),
     captchaKey: body.dataset.captchaKey || '',
     captchaVersion: body.dataset.captchaVersion || 'v2',
     retentionDays: parseInt(body.dataset.retentionDays || '7', 10),
@@ -367,10 +368,57 @@
     return sel ? sel.value : CFG.domains[0];
   }
 
+  // Domain nhận: ô chọn (khi có nhiều domain) + chữ ở tiêu đề.
+  var heroTimer = null, heroIdx = 0;
+  function reduceMotion() { return window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches; }
+
+  function showHeroDomain(dom) {
+    var box = $('hero-domain'), txt = $('hero-domain-text');
+    if (!box || !txt || txt.textContent === '@' + dom) return;
+    if (reduceMotion() || document.hidden) { txt.textContent = '@' + dom; return; }
+    box.classList.add('out');
+    setTimeout(function () {
+      txt.textContent = '@' + dom;
+      box.classList.remove('out');
+      box.classList.add('in');
+      void box.offsetWidth;
+      box.classList.remove('in');
+    }, 280);
+  }
+
+  // Luân phiên các domain ở tiêu đề cho tới khi người dùng tự chọn domain.
+  function startHeroRotation() {
+    if (!$('hero-domain') || CFG.domains.length < 2 || reduceMotion()) return;
+    heroTimer = setInterval(function () {
+      if (document.hidden || state.email) return;
+      heroIdx = (heroIdx + 1) % CFG.domains.length;
+      showHeroDomain(CFG.domains[heroIdx]);
+    }, 2800);
+  }
+  function stopHeroRotation() {
+    if (heroTimer) { clearInterval(heroTimer); heroTimer = null; }
+  }
+
+  // pickDomain đặt domain trên ô chọn; byUser = người dùng tự chọn (ghi nhớ cho lần sau).
+  function pickDomain(dom, byUser) {
+    if (CFG.domains.indexOf(dom) < 0) return false;
+    if ($('domain')) $('domain').value = dom;
+    if (byUser) {
+      store.set('domain', dom);
+      stopHeroRotation();
+      showHeroDomain(dom);
+    }
+    return true;
+  }
+
   function fillAddress(email) {
     var parts = email.split('@');
+    if (parts.length === 2 && parts[1] && !pickDomain(parts[1], false)) {
+      // domain không được hỗ trợ: giữ nguyên địa chỉ để người dùng thấy và sửa
+      $('local').value = email;
+      return;
+    }
     $('local').value = parts[0];
-    if (parts[1] && $('domain')) $('domain').value = parts[1];
   }
 
   function readAddress() {
@@ -400,6 +448,7 @@
     switch (code) {
       case 'invalid_email': return t('err.invalid');
       case 'domain_not_allowed': return t('err.domain', { domain: CFG.domains.map(function (d) { return '@' + d; }).join(', ') });
+      case 'reserved_mailbox': return t('err.reserved');
       case 'captcha_required': return t('err.captcha');
       case 'captcha_failed': return t('err.captchaFailed');
       case 'captcha_unavailable': return t('err.captchaUnavailable');
@@ -417,6 +466,8 @@
     if (!a.local) { setError(t('err.empty')); shake(field); $('local').focus(); return; }
     if (!RE_LOCAL.test(a.local) || /^\.|\.$|\.\./.test(a.local)) { setError(t('err.invalid')); shake(field); return; }
     if (CFG.domains.indexOf(a.domain) < 0) { setError(errorText('domain_not_allowed')); shake(field); return; }
+    if (CFG.reserved.indexOf(a.local) >= 0) { setError(errorText('reserved_mailbox')); shake(field); return; }
+    if (CFG.domains.length > 1) store.set('domain', a.domain);
     var email = a.local + '@' + a.domain;
 
     var tok = validToken(email);
@@ -1036,24 +1087,26 @@
 
   // ---------------------------------------------------------------- trang chủ
   $('access-form').addEventListener('submit', function (e) { e.preventDefault(); submitAccess(); });
+  // Gõ hoặc dán cả địa chỉ (abc@mail-jp.net): tách phần domain sang ô chọn.
+  function splitTyped(inp) {
+    var p = inp.value.trim().toLowerCase().split('@');
+    if (p.length === 2 && $('domain') && pickDomain(p[1], true)) inp.value = p[0];
+  }
   $('local').addEventListener('input', function () {
     setError('');
-    var v = this.value;
-    if (v.indexOf('@') >= 0) {
-      var p = v.split('@');
-      if ($('domain') && CFG.domains.indexOf(p[1]) >= 0) { $('domain').value = p[1]; this.value = p[0]; }
-    }
+    if (this.value.indexOf('@') >= 0) splitTyped(this);
   });
   $('local').addEventListener('paste', function () {
     var self = this;
-    setTimeout(function () {
-      var p = self.value.trim().toLowerCase().split('@');
-      if (p.length === 2 && CFG.domains.indexOf(p[1]) >= 0) {
-        self.value = p[0];
-        if ($('domain')) $('domain').value = p[1];
-      }
-    }, 0);
+    setTimeout(function () { splitTyped(self); }, 0);
   });
+  if ($('domain')) {
+    $('domain').addEventListener('change', function () {
+      pickDomain(this.value, true);
+      setError('');
+      $('local').focus();
+    });
+  }
   $('random-btn').addEventListener('click', function () {
     var inp = $('local');
     inp.value = randomName();
@@ -1092,6 +1145,9 @@
   // ---------------------------------------------------------------- khởi động
   $('year').textContent = new Date().getFullYear();
   if (!$('domain') && CFG.domains.length) $('domain-text').textContent = CFG.domains[0];
+  // nhớ domain đã chọn lần trước (mặc định: domain đầu tiên)
+  pickDomain(store.get('domain', CFG.domains[0]), false);
+  startHeroRotation();
   applyI18n();
   syncToggles();
   renderRecent();

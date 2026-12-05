@@ -10,6 +10,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"sort"
 	"sync/atomic"
 	"time"
 
@@ -135,6 +136,32 @@ type Bucket struct {
 	Start int64  `json:"start"` // unix giây, tính cả
 	End   int64  `json:"end"`   // unix giây, không tính
 	db.DayRow
+	// Domains là số thư nhận theo từng domain nhận (sắp theo tên domain). Chỉ có ở
+	// khoảng tính theo ngày/tuần/tháng; khoảng theo giờ không tách domain.
+	Domains []db.DomainCount `json:"domains,omitempty"`
+}
+
+// domainAcc cộng dồn số liệu theo domain.
+type domainAcc map[string]db.DomainCount
+
+func (a domainAcc) add(day map[string]db.DomainCount) {
+	for dom, c := range day {
+		x := a[dom]
+		x.Domain = dom
+		x.Received += c.Received
+		x.Bytes += c.Bytes
+		a[dom] = x
+	}
+}
+
+// list trả danh sách sắp theo tên domain (thứ tự cố định để vẽ biểu đồ chồng).
+func (a domainAcc) list() []db.DomainCount {
+	out := make([]db.DomainCount, 0, len(a))
+	for _, c := range a {
+		out = append(out, c)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Domain < out[j].Domain })
+	return out
 }
 
 // Service tổng hợp số liệu cho trang quản trị và REST API.
@@ -257,13 +284,20 @@ func (s *Service) Series(ctx context.Context, period string, n int) ([]Bucket, e
 	if err != nil {
 		return nil, err
 	}
+	doms, err := s.DB.DomainDailyRange(ctx, first.Format(DayFormat), last.AddDate(0, 0, -1).Format(DayFormat))
+	if err != nil {
+		return nil, err
+	}
 	out := make([]Bucket, n)
 	for i := range out {
 		st, en := step(first, i), step(first, i+1)
 		b := Bucket{Key: s.Key(period, st), Label: Label(period, st, en), Start: st.Unix(), End: en.Unix()}
+		acc := domainAcc{}
 		for d := st; d.Before(en); d = d.AddDate(0, 0, 1) {
 			b.Add(rows[d.Format(DayFormat)])
+			acc.add(doms[d.Format(DayFormat)])
 		}
+		b.Domains = acc.list()
 		b.Day = ""
 		out[i] = b
 	}
@@ -282,10 +316,17 @@ func (s *Service) Detail(ctx context.Context, period, key string) (Bucket, []Buc
 	if err != nil {
 		return Bucket{}, nil, err
 	}
+	doms, err := s.DB.DomainDailyRange(ctx, start.Format(DayFormat), end.AddDate(0, 0, -1).Format(DayFormat))
+	if err != nil {
+		return Bucket{}, nil, err
+	}
+	totalDoms := domainAcc{}
 	var parts []Bucket
 	if period == PeriodDay {
 		total.DayRow = rows[start.Format(DayFormat)]
 		total.Day = ""
+		totalDoms.add(doms[start.Format(DayFormat)])
+		total.Domains = totalDoms.list()
 		hours, err := s.DB.HourlyRange(ctx, start.Format(HourFormat), end.Add(-time.Hour).Format(HourFormat))
 		if err != nil {
 			return Bucket{}, nil, err
@@ -310,7 +351,12 @@ func (s *Service) Detail(ctx context.Context, period, key string) (Bucket, []Buc
 		r := rows[d.Format(DayFormat)]
 		total.Add(r)
 		r.Day = ""
-		parts = append(parts, Bucket{Key: d.Format(DayFormat), Label: d.Format("02/01"), Start: d.Unix(), End: d.AddDate(0, 0, 1).Unix(), DayRow: r})
+		dayDoms := domainAcc{}
+		dayDoms.add(doms[d.Format(DayFormat)])
+		totalDoms.add(doms[d.Format(DayFormat)])
+		parts = append(parts, Bucket{Key: d.Format(DayFormat), Label: d.Format("02/01"), Start: d.Unix(), End: d.AddDate(0, 0, 1).Unix(),
+			DayRow: r, Domains: dayDoms.list()})
 	}
+	total.Domains = totalDoms.list()
 	return total, parts, nil
 }

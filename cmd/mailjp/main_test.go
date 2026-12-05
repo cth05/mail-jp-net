@@ -22,6 +22,7 @@ import (
 
 	"mailjp/internal/config"
 	"mailjp/internal/db"
+	"mailjp/internal/public"
 )
 
 const (
@@ -45,7 +46,8 @@ func newEnv(t *testing.T) *env {
 	loc, _ := time.LoadLocation("Asia/Ho_Chi_Minh")
 	cfg := &config.Config{
 		SMTPHostname: "mx.flashmail.pro", DBPath: filepath.Join(t.TempDir(), "mailjp.db"),
-		SiteName: "mail-jp.net", SiteURL: "https://mail-jp.net", MailDomains: []string{"flashmail.pro"}, AdminPath: "/admin",
+		SiteName: "mail-jp.net", SiteURL: "https://mail-jp.net", MailDomains: []string{"flashmail.pro", "mail-jp.net"}, AdminPath: "/admin",
+		Reserved:          strings.Split(config.DefaultReserved, ","),
 		AdminPasswordHash: string(hash), APIKey: testAPIKey, SessionSecret: "session-secret-for-tests-0123456789",
 		RecaptchaVersion: "v2", MailRetention: 7 * 24 * time.Hour, CleanupInterval: time.Hour, StatsRetention: 730 * 24 * time.Hour,
 		MaxMessageBytes: 1 << 20, MaxSMTPConn: 20, MaxRecipients: 10, MaxPerMailbox: 100, MaxDBBytes: 1 << 30,
@@ -358,6 +360,176 @@ func TestAdminPanel(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusSeeOther || !strings.Contains(resp.Header.Get("Location"), "err=not_found") {
 		t.Errorf("thư đã xoá phải chuyển về danh sách kèm thông báo, nhận %d %q", resp.StatusCode, resp.Header.Get("Location"))
+	}
+}
+
+// login đăng nhập trang quản trị, trả client giữ cookie (không tự theo redirect).
+func (e *env) login() *http.Client {
+	e.t.Helper()
+	jar, _ := cookiejar.New(nil)
+	c := &http.Client{Jar: jar, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	form := map[string]string{"Content-Type": "application/x-www-form-urlencoded"}
+	if code := e.do(c, "POST", "/admin/login", form, "password="+url.QueryEscape(testPassword), nil); code != http.StatusSeeOther {
+		e.t.Fatalf("đăng nhập: %d", code)
+	}
+	return c
+}
+
+// mail-jp.net nhận mail giống hệt flashmail.pro; mỗi domain là một không gian hộp thư riêng.
+func TestMultiDomain(t *testing.T) {
+	e := newEnv(t)
+	e.send("an@mail-jp.net", "Cho an ở mail-jp.net")
+	e.send("an@flashmail.pro", "Cho an ở flashmail.pro")
+	e.send("Binh@MAIL-JP.NET", "Chữ hoa")
+	e.send("admin@mail-jp.net", "Xác minh tên miền")
+	if err := smtp.SendMail(e.smtpA, nil, "a@b.c", []string{"x@jp.net"}, []byte("Subject: x\r\n\r\nx")); err == nil ||
+		!strings.Contains(err.Error(), "550") {
+		t.Fatalf("domain không cấu hình phải bị 550, nhận %v", err)
+	}
+
+	// Trang người dùng: hai hộp thư "an" độc lập; chỉ ghi tên = domain đầu tiên.
+	ipN := 0
+	nextIP := func() string { ipN++; return fmt.Sprintf("203.0.113.%d", 20+ipN) }
+	inboxOf := func(email string) inbox {
+		t.Helper()
+		code, tok := e.access(email, nextIP())
+		if code != 200 {
+			t.Fatalf("access %s: %d %s", email, code, tok)
+		}
+		var ib inbox
+		if c := e.do(nil, "GET", "/api/inbox", map[string]string{"Authorization": "Bearer " + tok}, "", &ib); c != 200 {
+			t.Fatalf("inbox %s: %d", email, c)
+		}
+		return ib
+	}
+	if ib := inboxOf("an@mail-jp.net"); ib.Email != "an@mail-jp.net" || len(ib.Messages) != 1 || ib.Messages[0].Subject != "Cho an ở mail-jp.net" {
+		t.Errorf("an@mail-jp.net: %+v", ib)
+	}
+	if ib := inboxOf("an"); ib.Email != "an@flashmail.pro" || len(ib.Messages) != 1 || ib.Messages[0].Subject != "Cho an ở flashmail.pro" {
+		t.Errorf("an (mặc định flashmail.pro): %+v", ib)
+	}
+	if ib := inboxOf("binh@mail-jp.net"); len(ib.Messages) != 1 {
+		t.Errorf("địa chỉ chữ hoa phải được chuẩn hoá: %+v", ib)
+	}
+	if code, errCode := e.access("x@gmail.com", nextIP()); code != 400 || errCode != "domain_not_allowed" {
+		t.Errorf("domain lạ: %d %s", code, errCode)
+	}
+
+	// Hộp thư dành riêng: người dùng không mở được, kể cả viết hoa hoặc chỉ ghi tên.
+	for _, a := range []string{"admin@mail-jp.net", "PostMaster@flashmail.pro", "webmaster"} {
+		if code, errCode := e.access(a, nextIP()); code != 403 || errCode != "reserved_mailbox" {
+			t.Errorf("hộp thư dành riêng %s: %d %s", a, code, errCode)
+		}
+	}
+	// Token cũ (cấp trước khi tên bị đưa vào danh sách) cũng không dùng được.
+	tok, _ := public.NewTokens(e.app.cfg.SessionSecret, time.Hour).Issue("hostmaster@mail-jp.net")
+	if c := e.do(nil, "GET", "/api/inbox", map[string]string{"Authorization": "Bearer " + tok}, "", nil); c != 401 {
+		t.Errorf("token của hộp thư dành riêng: muốn 401, nhận %d", c)
+	}
+
+	// REST API admin: theo địa chỉ, theo domain, thống kê theo domain.
+	key := map[string]string{"X-API-Key": testAPIKey}
+	var r struct {
+		Status   string `json:"status"`
+		Email    string `json:"email"`
+		Total    int64  `json:"total"`
+		Messages []struct {
+			Mailbox string `json:"mailbox"`
+		} `json:"messages"`
+		Mailboxes []struct {
+			Address string `json:"address"`
+		} `json:"mailboxes"`
+	}
+	if c := e.do(nil, "GET", "/api/admin/v1/messages?email=admin@mail-jp.net", key, "", &r); c != 200 || len(r.Messages) != 1 {
+		t.Errorf("admin vẫn đọc được hộp thư dành riêng: %d %+v", c, r)
+	}
+	if c := e.do(nil, "GET", "/api/admin/v1/messages?domain=mail-jp.net", key, "", &r); c != 200 || r.Total != 3 {
+		t.Errorf("tìm theo domain: %d %+v", c, r)
+	}
+	for _, m := range r.Messages {
+		if !strings.HasSuffix(m.Mailbox, "@mail-jp.net") {
+			t.Errorf("thư sai domain trong kết quả lọc: %s", m.Mailbox)
+		}
+	}
+	if c := e.do(nil, "GET", "/api/admin/v1/mailboxes?domain=@Flashmail.Pro", key, "", &r); c != 200 || r.Total != 1 || r.Mailboxes[0].Address != "an@flashmail.pro" {
+		t.Errorf("hộp thư theo domain: %d %+v", c, r)
+	}
+	for _, bad := range []string{"/api/admin/v1/messages?domain=a%20b", "/api/admin/v1/mailboxes?domain=-x-"} {
+		var er struct {
+			Error string `json:"error"`
+		}
+		if c := e.do(nil, "GET", bad, key, "", &er); c != 400 || er.Error != "invalid_domain" {
+			t.Errorf("%s: %d %+v", bad, c, er)
+		}
+	}
+	var st struct {
+		Domains []string `json:"domains"`
+		Buckets []struct {
+			Received int64            `json:"received"`
+			Domains  []db.DomainCount `json:"domains"`
+		} `json:"buckets"`
+	}
+	if c := e.do(nil, "GET", "/api/admin/v1/stats?period=day&n=1", key, "", &st); c != 200 || len(st.Buckets) != 1 {
+		t.Fatalf("stats: %d %+v", c, st)
+	}
+	if strings.Join(st.Domains, ",") != "flashmail.pro,mail-jp.net" {
+		t.Errorf("stats.domains = %v", st.Domains)
+	}
+	b := st.Buckets[0]
+	got := map[string]int64{}
+	for _, dc := range b.Domains {
+		got[dc.Domain] = dc.Received
+	}
+	if b.Received != 4 || got["mail-jp.net"] != 3 || got["flashmail.pro"] != 1 {
+		t.Errorf("thống kê theo domain: received=%d %+v", b.Received, b.Domains)
+	}
+
+	// Trang quản trị: bộ lọc domain, bảng theo domain, cài đặt.
+	c := e.login()
+	now := time.Now().In(e.app.cfg.Location)
+	monday := now.AddDate(0, 0, -((int(now.Weekday()) + 6) % 7))
+	checks := map[string][]string{
+		"/admin/messages?domain=mail-jp.net":  {"Thư gửi tới", "an@mail-jp.net", `<option value="mail-jp.net" selected>`},
+		"/admin/messages?domain=old.example":  {`<option value="old.example" selected>`, "Không có thư nào"},
+		"/admin/mailboxes?domain=mail-jp.net": {"binh@mail-jp.net", `name="domain"`},
+		"/admin/stats/week/" + monday.Format("2006-01-02"): {
+			"Thư nhận theo domain", "@mail-jp.net", "@flashmail.pro", "data-domains=",
+		},
+		"/admin/stats/day/" + now.Format("2006-01-02"): {"Thư nhận theo domain"},
+		"/admin/settings": {"<code>admin@</code>", "<code>@mail-jp.net</code>"},
+		"/admin/api-docs": {"abc@mail-jp.net", "invalid_domain"},
+	}
+	for path, wants := range checks {
+		var body string
+		if code := e.do(c, "GET", path, nil, "", &body); code != 200 {
+			t.Errorf("GET %s: %d", path, code)
+			continue
+		}
+		for _, w := range wants {
+			if !strings.Contains(body, w) {
+				t.Errorf("GET %s: thiếu %q", path, w)
+			}
+		}
+	}
+	var body string
+	e.do(c, "GET", "/admin/messages?domain=mail-jp.net", nil, "", &body)
+	if strings.Contains(body, "an@flashmail.pro") {
+		t.Error("lọc domain mail-jp.net vẫn hiện thư của flashmail.pro")
+	}
+	var sj struct {
+		Domains []string `json:"domains"`
+	}
+	if code := e.do(c, "GET", "/admin/stats.json?period=week", nil, "", &sj); code != 200 || len(sj.Domains) != 2 {
+		t.Errorf("stats.json domains: %d %+v", code, sj)
+	}
+
+	// Trang chủ: tiêu đề nêu cả hai domain, có ô chọn domain và danh sách tên dành riêng.
+	var home string
+	e.do(nil, "GET", "/", nil, "", &home)
+	for _, w := range []string{"@flashmail.pro, @mail-jp.net", `<select id="domain"`, `<option value="mail-jp.net">`, "data-reserved="} {
+		if !strings.Contains(home, w) {
+			t.Errorf("trang chủ thiếu %q", w)
+		}
 	}
 }
 
