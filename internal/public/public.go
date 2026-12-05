@@ -126,12 +126,14 @@ func (h *Handler) Register(mux *http.ServeMux) {
 }
 
 // csp cho trang người dùng: chỉ chạy script của site và của Google reCAPTCHA.
-// img-src/font-src mở cho https vì thư HTML thường dùng ảnh và font từ xa
-// (thư hiển thị trong iframe srcdoc kế thừa CSP này, sandbox không cho chạy script).
+// Thư hiển thị trong iframe srcdoc kế thừa CSP này (sandbox không cho chạy script).
+// Thư đã được xoá mọi URL; img-src/font-src chỉ cho ảnh, font của site và data: (ảnh
+// nhúng trong thư) để dù bộ lọc có sót thì trình duyệt cũng không tải gì từ ngoài.
+// pcccdaihiep.com: ảnh nút Zalo.
 const csp = "default-src 'self'; " +
 	"script-src 'self' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/; " +
 	"frame-src https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; " +
-	"style-src 'self' 'unsafe-inline'; img-src 'self' data: https: http:; font-src 'self' data: https:; " +
+	"style-src 'self' 'unsafe-inline'; img-src 'self' data: https://pcccdaihiep.com; font-src 'self' data:; " +
 	"connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'self'; object-src 'none'"
 
 type pageData struct {
@@ -329,6 +331,7 @@ func (h *Handler) getInbox(w http.ResponseWriter, r *http.Request, addr string) 
 		httpx.Error(w, http.StatusInternalServerError, "internal")
 		return
 	}
+	stripSummaries(msgs)
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
 		"status": "ok", "email": addr, "messages": msgs, "now": time.Now().Unix(),
 		"retention": int64(h.Retention.Seconds()),
@@ -411,6 +414,7 @@ func (h *Handler) getMessage(w http.ResponseWriter, r *http.Request, addr string
 		return
 	}
 	v.RemoteIP = "" // không lộ IP máy gửi cho người dùng
+	stripMessage(v.Message)
 	if !v.Seen {
 		if err := h.DB.MarkSeen(r.Context(), id); err == nil {
 			v.Seen = true
@@ -440,6 +444,13 @@ func (h *Handler) deleteMessage(w http.ResponseWriter, r *http.Request, addr str
 
 // ServeAttachment trả tệp đính kèm thứ idx của thư id (mailbox rỗng = không kiểm tra hộp thư).
 func ServeAttachment(w http.ResponseWriter, r *http.Request, d *db.DB, log *slog.Logger, id int64, idxStr, mailbox string) {
+	if name, ct, data, ok := loadAttachment(w, r, d, log, id, idxStr, mailbox); ok {
+		httpx.ServeDownload(w, name, ct, data)
+	}
+}
+
+// loadAttachment đọc tệp đính kèm; lỗi thì tự trả 404 và ok = false.
+func loadAttachment(w http.ResponseWriter, r *http.Request, d *db.DB, log *slog.Logger, id int64, idxStr, mailbox string) (name, ct string, data []byte, ok bool) {
 	idx, err := strconv.Atoi(idxStr)
 	if err != nil || idx < 0 {
 		httpx.Error(w, http.StatusNotFound, "not_found")
@@ -454,7 +465,7 @@ func ServeAttachment(w http.ResponseWriter, r *http.Request, d *db.DB, log *slog
 		httpx.Error(w, http.StatusNotFound, "not_found")
 		return
 	}
-	name, ct, data, err := mailparse.Part(raw, idx)
+	name, ct, data, err = mailparse.Part(raw, idx)
 	if err != nil {
 		if !errors.Is(err, mailparse.ErrNoPart) {
 			log.Warn("đọc tệp đính kèm", "id", id, "err", err)
@@ -462,7 +473,7 @@ func ServeAttachment(w http.ResponseWriter, r *http.Request, d *db.DB, log *slog
 		httpx.Error(w, http.StatusNotFound, "not_found")
 		return
 	}
-	httpx.ServeDownload(w, name, ct, data)
+	return name, ct, data, true
 }
 
 func (h *Handler) getAttachment(w http.ResponseWriter, r *http.Request, addr string) {
@@ -471,5 +482,8 @@ func (h *Handler) getAttachment(w http.ResponseWriter, r *http.Request, addr str
 		httpx.Error(w, http.StatusNotFound, "not_found")
 		return
 	}
-	ServeAttachment(w, r, h.DB, h.Log, id, r.PathValue("idx"), addr)
+	if name, ct, data, ok := loadAttachment(w, r, h.DB, h.Log, id, r.PathValue("idx"), addr); ok {
+		name, ct, data = stripAttachment(name, ct, data) // tệp dạng chữ: xoá URL
+		httpx.ServeDownload(w, name, ct, data)
+	}
 }

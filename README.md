@@ -10,6 +10,7 @@ Toàn bộ hệ thống là **một file chạy Go duy nhất**: SMTP server nh�
 - Nhập **đầy đủ địa chỉ email** (ví dụ `example@flashmail.pro` hoặc `example@mail-jp.net`) rồi bấm **Open inbox**. Gõ sai domain thì trang báo **Email sai** ngay, không gửi lên máy chủ. Nút được bảo vệ bằng **Google reCAPTCHA** (v2 hoặc v3) và **giới hạn tốc độ theo IP**: số lần truy cập mỗi phút và số hộp thư khác nhau mỗi giờ, để chặn quét hàng loạt.
 - Hộp thư cập nhật tức thì bằng long-poll. Khi có thư mới, trang hiện **popup kèm âm thanh**, cập nhật số chưa đọc trên tiêu đề tab và gửi thông báo desktop (nếu người dùng cho phép).
 - Xem thư HTML an toàn (iframe sandbox, không chạy script), xem bản văn bản, tải tệp đính kèm, xoá thư.
+- **Không hiện URL nào trong nội dung thư**: máy chủ xoá hẳn mọi URL (`https://…`, `www.…`, `mailto:`, tên miền như `example.com/abc`) khỏi tiêu đề, tên người gửi, đoạn trích, thân thư dạng chữ và HTML, tên tệp và tệp đính kèm dạng chữ (HTML, CSV, TXT, JSON, XML/SVG, `.ics`, thư chuyển tiếp `.eml`…) trước khi gửi cho trình duyệt, kể cả khi gọi thẳng API `/api/inbox`. Không để lại dấu hay thông báo. Liên kết trở thành chữ thường, ảnh và font tải từ ngoài bị bỏ (ảnh nhúng trong thư vẫn hiện), CSP của trang chặn mọi tài nguyên ngoài. Địa chỉ email và mã xác minh được giữ nguyên. Tệp nhị phân (PDF, ảnh, Word/Excel, ZIP…) không sửa được nên tải về nguyên bản.
 - **Không để email trong URL**: đường dẫn luôn là `/`, lịch sử trình duyệt và tiêu đề tab không chứa địa chỉ; nút Back và tải lại trang vẫn mở đúng hộp thư (nhớ theo từng tab, mất khi đóng tab). Liên kết kiểu cũ `/inbox/...` chuyển về trang chủ.
 - Nút **Log out / Đăng xuất** màu đỏ: rời hộp thư và quên quyền truy cập trên thiết bị (mở lại phải qua captcha).
 - Mặc định **tiếng Anh** cho mọi người dùng; đổi được sang Tiếng Việt / 日本語 (lựa chọn được nhớ). Các nút đều ghi rõ chức năng bằng chữ.
@@ -17,12 +18,13 @@ Toàn bộ hệ thống là **một file chạy Go duy nhất**: SMTP server nh�
 - Giao diện sáng/tối, hiệu ứng mượt, bố cục riêng cho điện thoại.
 
 **Trang quản trị** (`ADMIN_PATH`, mặc định `/admin`)
-- Truy cập **toàn bộ thư** trong hệ thống: tìm theo người nhận, người gửi, tiêu đề, khoảng ngày; xem HTML, văn bản, mã nguồn; tải `.eml` và tệp đính kèm; xoá thư hoặc cả hộp thư.
+- Truy cập **toàn bộ thư** trong hệ thống, **đầy đủ URL** như thư gốc: tìm theo người nhận, người gửi, tiêu đề, khoảng ngày; xem HTML, văn bản, mã nguồn; tải `.eml` và tệp đính kèm; xoá thư hoặc cả hộp thư.
 - **Thống kê theo ngày / tuần / tháng** bằng biểu đồ và bảng số liệu: thư nhận (tách theo từng domain nhận), dung lượng, lượt truy cập, lượt bị chặn, thư sai domain. Lọc thư và hộp thư theo domain. Bấm vào từng cột để xem chi tiết: một ngày theo từng giờ, một tuần hoặc tháng theo từng ngày, kèm top hộp thư, top domain gửi và danh sách thư.
 - Đổi mật khẩu, tạo API key mới, xem tài liệu API.
 
 **REST API ẩn cho admin** (`/api/admin/v1`)
 - Không có liên kết hay JavaScript nào phía người dùng gọi tới. Thiếu hoặc sai API key thì nhận `404 page not found`, giống hệt đường dẫn không tồn tại.
+- Trả thư **nguyên vẹn, đủ URL** (không qua bộ lọc của trang người dùng).
 - `GET /api/admin/v1/messages?email=abc@mail-jp.net` lấy thư theo địa chỉ email (chỉ ghi `abc` thì hiểu là `abc@flashmail.pro`). Hỗ trợ long-poll `since` + `wait` để chờ mã OTP.
 - Có thể giới hạn IP bằng `ADMIN_API_ALLOW_IPS`.
 
@@ -45,6 +47,7 @@ internal/stats         bộ đếm, gom số liệu ngày/tuần/tháng
 internal/captcha       xác minh Google reCAPTCHA
 internal/ratelimit     token bucket + giới hạn số hộp thư khác nhau theo IP
 internal/public        trang người dùng + API hộp thư
+internal/nourl         xoá URL khỏi chữ, HTML, CSS (chỉ dùng cho trang người dùng)
 internal/admin         trang quản trị (HTML + Chart.js)
 internal/adminapi      REST API ẩn cho admin
 deploy/                docker-compose.yml, Caddyfile, .env.example, ops.sh, systemd

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -381,8 +382,8 @@ func (e *env) login() *http.Client {
 // mail-jp.net nhận mail giống hệt flashmail.pro; mỗi domain là một không gian hộp thư riêng.
 func TestMultiDomain(t *testing.T) {
 	e := newEnv(t)
-	e.send("an@mail-jp.net", "Cho an ở mail-jp.net")
-	e.send("an@flashmail.pro", "Cho an ở flashmail.pro")
+	e.send("an@mail-jp.net", "Cho an ở mail-jp")
+	e.send("an@flashmail.pro", "Cho an ở flashmail")
 	e.send("Binh@MAIL-JP.NET", "Chữ hoa")
 	e.send("admin@mail-jp.net", "Xác minh tên miền")
 	if err := smtp.SendMail(e.smtpA, nil, "a@b.c", []string{"x@jp.net"}, []byte("Subject: x\r\n\r\nx")); err == nil ||
@@ -405,10 +406,10 @@ func TestMultiDomain(t *testing.T) {
 		}
 		return ib
 	}
-	if ib := inboxOf("an@mail-jp.net"); ib.Email != "an@mail-jp.net" || len(ib.Messages) != 1 || ib.Messages[0].Subject != "Cho an ở mail-jp.net" {
+	if ib := inboxOf("an@mail-jp.net"); ib.Email != "an@mail-jp.net" || len(ib.Messages) != 1 || ib.Messages[0].Subject != "Cho an ở mail-jp" {
 		t.Errorf("an@mail-jp.net: %+v", ib)
 	}
-	if ib := inboxOf("an"); ib.Email != "an@flashmail.pro" || len(ib.Messages) != 1 || ib.Messages[0].Subject != "Cho an ở flashmail.pro" {
+	if ib := inboxOf("an"); ib.Email != "an@flashmail.pro" || len(ib.Messages) != 1 || ib.Messages[0].Subject != "Cho an ở flashmail" {
 		t.Errorf("an (mặc định flashmail.pro): %+v", ib)
 	}
 	if ib := inboxOf("binh@mail-jp.net"); len(ib.Messages) != 1 {
@@ -522,10 +523,10 @@ func TestMultiDomain(t *testing.T) {
 	// Ô hộp thư chỉ ghi tên + chọn domain → ghép với domain đã chọn; địa chỉ đầy
 	// đủ khác domain đã chọn → ô domain theo địa chỉ (không AND ra 0 thư).
 	for _, tc := range []struct{ path, want, not, sel string }{
-		{"/admin/messages?mailbox=an&domain=mail-jp.net", "Cho an ở mail-jp.net", "Cho an ở flashmail.pro", "mail-jp.net"},
-		{"/admin/messages?mailbox=an&domain=flashmail.pro", "Cho an ở flashmail.pro", "Cho an ở mail-jp.net", "flashmail.pro"},
-		{"/admin/messages?mailbox=an%40mail-jp.net&domain=flashmail.pro", "Cho an ở mail-jp.net", "Cho an ở flashmail.pro", "mail-jp.net"},
-		{"/admin/messages?mailbox=an", "Cho an ở flashmail.pro", "Cho an ở mail-jp.net", "flashmail.pro"},
+		{"/admin/messages?mailbox=an&domain=mail-jp.net", "Cho an ở mail-jp", "Cho an ở flashmail", "mail-jp.net"},
+		{"/admin/messages?mailbox=an&domain=flashmail.pro", "Cho an ở flashmail", "Cho an ở mail-jp", "flashmail.pro"},
+		{"/admin/messages?mailbox=an%40mail-jp.net&domain=flashmail.pro", "Cho an ở mail-jp", "Cho an ở flashmail", "mail-jp.net"},
+		{"/admin/messages?mailbox=an", "Cho an ở flashmail", "Cho an ở mail-jp", "flashmail.pro"},
 		// Ô hộp thư hiện lại phần tên: đổi ô domain rồi lọc lại sẽ ghép với domain mới.
 		{"/admin/messages?mailbox=an&domain=mail-jp.net", `name="mailbox" value="an"`, `type="text" name="mailbox" value="an@`, "mail-jp.net"},
 	} {
@@ -629,6 +630,105 @@ func TestNoEmailInURL(t *testing.T) {
 	}
 	if strings.Contains(js, "'/inbox/'") || strings.Contains(js, "pushState({ email") {
 		t.Error("app.js vẫn đưa email vào URL hoặc lịch sử trình duyệt")
+	}
+}
+
+// Trang người dùng và API của nó không trả URL nào trong nội dung thư; Admin và REST API
+// Admin vẫn thấy thư nguyên vẹn.
+func TestClientHidesURLs(t *testing.T) {
+	e := newEnv(t)
+	to := "links@flashmail.pro"
+	inner := "From: Bạn <friend@inner.test>\r\nTo: links@flashmail.pro\r\nSubject: Fwd https://inner.example.com/x\r\n" +
+		"Date: Mon, 01 Dec 2025 10:00:00 +0900\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nXem https://inner.example.com/a nhé\r\n"
+	msg := "From: \"Shop www.example.com\" <no-reply@shop.example.jp>\r\nTo: " + to + "\r\n" +
+		"Subject: =?UTF-8?B?" + base64.StdEncoding.EncodeToString([]byte("Xác minh tại https://example.com/verify?x=1 ngay")) + "?=\r\n" +
+		"MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=XX\r\n\r\n" +
+		"--XX\r\nContent-Type: multipart/alternative; boundary=YY\r\n\r\n" +
+		"--YY\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nMã: 482913\r\nBấm https://example.com/verify?x=1 hoặc zalo.me/0584686368 để xác minh.\r\n" +
+		"--YY\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>Mã: <b>482913</b> <a href=\"https://example.com/verify?x=1\">Xác minh</a> " +
+		"<img src=\"https://tracker.example.com/p.gif\"> www.example.com</p>\r\n--YY--\r\n" +
+		"--XX\r\nContent-Type: text/csv; charset=utf-8\r\nContent-Disposition: attachment; filename=\"links https://example.com/a.csv\"\r\n\r\n" +
+		"ten,link,ma\r\nA,https://example.com/a,111\r\n" +
+		"--XX\r\nContent-Type: text/html; charset=utf-8\r\nContent-Disposition: attachment; filename=\"trang.html\"\r\n\r\n" +
+		"<a href=\"https://example.com/b\">B</a> https://example.com/c\r\n" +
+		"--XX\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=\"ghi-chu.dat\"\r\n\r\n" +
+		"Ghi chu: https://example.com/d\r\n" +
+		"--XX\r\nContent-Type: message/rfc822\r\nContent-Disposition: attachment; filename=\"fwd.eml\"\r\n\r\n" + inner +
+		"--XX\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename=\"hoa-don.pdf\"\r\n" +
+		"Content-Transfer-Encoding: base64\r\n\r\nJVBERi0xLjQK\r\n--XX--\r\n"
+	if err := smtp.SendMail(e.smtpA, nil, "no-reply@shop.example.jp", []string{to}, []byte(msg)); err != nil {
+		t.Fatal(err)
+	}
+	leak := regexp.MustCompile(`(?i)https?:|https?\\u003a|//[a-z]|www\.|example\.(com|org)|zalo\.me`)
+
+	_, tok := e.access(to, "203.0.113.200")
+	auth := map[string]string{"Authorization": "Bearer " + tok}
+	var list, one string
+	if c := e.do(nil, "GET", "/api/inbox", auth, "", &list); c != 200 || !strings.Contains(list, "Xác minh tại ngay") {
+		t.Fatalf("inbox: %d %s", c, list)
+	}
+	if m := leak.FindString(list); m != "" {
+		t.Errorf("danh sách thư còn URL %q: %s", m, list)
+	}
+	if c := e.do(nil, "GET", "/api/inbox/messages/1", auth, "", &one); c != 200 {
+		t.Fatalf("message: %d", c)
+	}
+	if m := leak.FindString(one); m != "" {
+		t.Errorf("thư còn URL %q: %s", m, one)
+	}
+	var mv struct {
+		Message struct {
+			From        db.Address `json:"from"`
+			Text, HTML  string
+			Attachments []db.Attachment `json:"attachments"`
+		} `json:"message"`
+	}
+	json.Unmarshal([]byte(one), &mv)
+	m := mv.Message
+	if m.From.Name != "Shop" || m.From.Address != "no-reply@shop.example.jp" || !strings.Contains(m.Text, "Mã: 482913") ||
+		!strings.Contains(m.Text, "Bấm hoặc để xác minh.") || !strings.Contains(m.HTML, "<b>482913</b>") || !strings.Contains(m.HTML, ">Xác minh</a>") {
+		t.Errorf("nội dung sau khi lọc: %+v", m)
+	}
+	if len(m.Attachments) != 5 || m.Attachments[0].Filename != "links.csv" {
+		t.Fatalf("tệp đính kèm: %+v", m.Attachments)
+	}
+
+	get := func(path string, hdr map[string]string) string {
+		t.Helper()
+		var body string
+		if c := e.do(nil, "GET", path, hdr, "", &body); c != 200 {
+			t.Fatalf("GET %s: %d", path, c)
+		}
+		return body
+	}
+	for i, must := range []string{"ten,link,ma\r\nA,,111", ">B</a>", "Ghi chu:", "Subject: Fwd"} {
+		body := get(fmt.Sprintf("/api/inbox/messages/1/attachments/%d", i), auth)
+		if lm := leak.FindString(body); lm != "" || !strings.Contains(body, must) {
+			t.Errorf("tệp %d (%s): còn %q hoặc thiếu %q: %q", i, m.Attachments[i].Filename, lm, must, body)
+		}
+	}
+	if pdf := get("/api/inbox/messages/1/attachments/4", auth); pdf != "%PDF-1.4\n" {
+		t.Errorf("tệp nhị phân phải giữ nguyên: %q", pdf)
+	}
+
+	// Admin: REST API và trang quản trị vẫn thấy đầy đủ URL.
+	key := map[string]string{"X-API-Key": testAPIKey}
+	full := "https://example.com/verify?x=1"
+	if body := get("/api/admin/v1/messages/1", key); strings.Count(body, full) < 3 || !strings.Contains(body, "Shop www.example.com") {
+		t.Errorf("REST API Admin phải thấy URL: %s", body)
+	}
+	if body := get("/api/admin/v1/messages?email="+to, key); !strings.Contains(body, full) {
+		t.Errorf("REST API Admin (theo hộp thư) phải thấy URL: %s", body)
+	}
+	if body := get("/api/admin/v1/messages/1/attachments/0", key); !strings.Contains(body, "https://example.com/a") {
+		t.Errorf("REST API Admin: tệp đính kèm phải nguyên vẹn: %q", body)
+	}
+	jar, _ := cookiejar.New(nil)
+	admin := &http.Client{Jar: jar, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	e.do(admin, "POST", "/admin/login", map[string]string{"Content-Type": "application/x-www-form-urlencoded"}, "password="+url.QueryEscape(testPassword), nil)
+	var page string
+	if c := e.do(admin, "GET", "/admin/messages/1", nil, "", &page); c != 200 || !strings.Contains(page, full) || !strings.Contains(page, "zalo.me/0584686368") {
+		t.Errorf("trang Admin phải thấy URL: %d", c)
 	}
 }
 

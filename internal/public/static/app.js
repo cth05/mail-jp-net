@@ -148,18 +148,6 @@
     node.classList.add('shake');
   }
 
-  function linkify(container, text) {
-    var re = /(https?:\/\/[^\s<>"')\]]+)/g, last = 0, m;
-    while ((m = re.exec(text))) {
-      if (m.index > last) container.appendChild(document.createTextNode(text.slice(last, m.index)));
-      var a = el('a', null, m[1]);
-      a.href = m[1]; a.target = '_blank'; a.rel = 'noopener noreferrer';
-      container.appendChild(a);
-      last = m.index + m[1].length;
-    }
-    if (last < text.length) container.appendChild(document.createTextNode(text.slice(last)));
-  }
-
   // ---------------------------------------------------------------- âm thanh
   var audioCtx = null;
   function unlockAudio() {
@@ -862,8 +850,7 @@
       frame.hidden = true;
       frame.srcdoc = '';
       pre.hidden = false;
-      pre.textContent = '';
-      linkify(pre, m.text && m.text.trim() ? m.text : t('reader.empty'));
+      pre.textContent = m.text && m.text.trim() ? m.text : t('reader.empty');
     }
   }
 

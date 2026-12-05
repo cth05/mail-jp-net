@@ -354,7 +354,19 @@ swaks --to thu-nghiem-123@mail-jp.net --server 127.0.0.1 \
   --header "Subject: Thư thử cho mail-jp.net" --body "Xin chào"
 ```
 
-Trang hộp thư đang mở sẽ hiện ngay popup **New email** (*Thư mới*) kèm âm thanh. Lưu ý `thu-nghiem-123@flashmail.pro` và `thu-nghiem-123@mail-jp.net` là **hai hộp thư khác nhau**: muốn xem hộp thư thứ hai, bấm **Log out** rồi nhập đầy đủ địa chỉ đó.
+Trang hộp thư đang mở sẽ hiện ngay popup **New email** (*Thư mới*) kèm âm thanh.
+
+Thử phần **xoá URL**: gửi thư có liên kết rồi so sánh trang người dùng với trang quản trị.
+
+```bash
+swaks --to thu-nghiem-123@flashmail.pro --server 127.0.0.1 \
+  --header "Subject: Xác minh tại https://example.com/verify ngay" \
+  --body "Mã 482913. Bấm https://example.com/verify?x=1 hoặc www.example.com"
+```
+
+Trang người dùng hiện tiêu đề *Xác minh tại ngay* và thân thư *Mã 482913. Bấm hoặc*: URL bị xoá hẳn, không có dấu hiệu gì. Trang quản trị (mục 9.3) và REST API (mục 9.4) vẫn thấy đủ `https://example.com/verify?x=1`.
+
+Lưu ý `thu-nghiem-123@flashmail.pro` và `thu-nghiem-123@mail-jp.net` là **hai hộp thư khác nhau**: muốn xem hộp thư thứ hai, bấm **Log out** rồi nhập đầy đủ địa chỉ đó.
 
 Từ bên ngoài: dùng Gmail/Outlook gửi thư tới `thu-nghiem-123@flashmail.pro` và `thu-nghiem-123@mail-jp.net`. Nếu không nhận được, kiểm tra cổng 25 từ một máy khác:
 
@@ -478,6 +490,7 @@ Trang chủ tự thêm domain mới vào tiêu đề và gợi ý ô nhập, và
 - Đăng nhập sai 5 lần thì IP bị khoá 15 phút; nên cài thêm `fail2ban` cho SSH.
 - Tắt đăng nhập SSH bằng mật khẩu: `PasswordAuthentication no` trong `/etc/ssh/sshd_config`, rồi `systemctl restart sshd`.
 - Không publish cổng `8080`; không tắt captcha trên môi trường thật.
+- Trang người dùng không bao giờ nhận URL trong nội dung thư: máy chủ xoá trước khi trả về, nên gọi thẳng API `/api/inbox` cũng không lấy được. CSP của trang chỉ cho tải ảnh/font của chính site, ảnh nhúng `data:` và ảnh nút Zalo, nên thư không tải được gì từ ngoài (không lộ IP người đọc cho bên gửi). Tệp đính kèm nhị phân (PDF, ảnh, Word/Excel, ZIP…) không sửa được nên vẫn tải về nguyên bản. Admin luôn thấy thư nguyên vẹn.
 - Ai biết địa chỉ hộp thư đều xem được thư sau khi qua captcha. Đây là bản chất của dịch vụ mail tạm, nên nhắc người dùng chọn tên khó đoán.
 
 ## 12. Xử lý sự cố
@@ -499,6 +512,7 @@ Trang chủ tự thêm domain mới vào tiêu đề và gợi ý ô nhập, và
 | Chế độ `v3`: bấm **Open inbox** báo *"Could not load Google reCAPTCHA…"* (vi: *"Không tải được Google reCAPTCHA"*) | Khoá không phải loại v3, sai tên miền, hoặc trình chặn quảng cáo | Console (F12) của trình duyệt; xem loại khoá ở mục 6.1 |
 | Người dùng thấy *"Bạn thao tác quá nhanh…"* hoặc *"Bạn đã mở quá nhiều hộp thư khác nhau…"* | Rate limit theo IP (chống quét) | Tăng `ACCESS_PER_MINUTE` / `MAILBOXES_PER_HOUR` nếu nhiều người dùng chung IP |
 | Mọi người bị coi là cùng một IP | Đứng sau proxy/CDN khác | Xem [Phụ lục A](#phụ-lục-a-dùng-cloudflare) |
+| Người dùng báo thư "mất link xác minh", nút trong thư bấm không được | Trang người dùng cố ý xoá mọi URL (`https://…`, `www.…`, tên miền) | Bình thường. Mã xác minh dạng số vẫn hiện; admin xem link đầy đủ ở **Tất cả thư** hoặc REST API |
 | Quên mật khẩu admin | | Mục 10.5 |
 | App `unhealthy` | Lỗi cấu hình `.env` | `docker compose logs app` sẽ ghi rõ biến nào sai |
 
