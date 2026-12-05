@@ -284,7 +284,7 @@ RECAPTCHA_SECRET_KEY=6Lc...
 
 SITE_NAME=mail-jp.net
 SITE_URL=https://mail-jp.net
-MAIL_DOMAINS=flashmail.pro,mail-jp.net    # domain đầu là mặc định khi chỉ ghi phần tên (API admin, /inbox/abc)
+MAIL_DOMAINS=flashmail.pro,mail-jp.net    # domain đầu là mặc định khi chỉ ghi phần tên (API admin)
 SMTP_HOSTNAME=mx.flashmail.pro
 
 ADMIN_PATH=/quan-tri-7f3a              # nên đổi thành chuỗi khó đoán
@@ -462,7 +462,7 @@ Tương tự cho API key: sửa `API_KEY` trong `.env`, chạy `docker compose r
 ### 10.6. Thêm hoặc bớt domain nhận mail
 
 1. Tạo bản ghi MX của domain mới trỏ về `mx.flashmail.pro`, kèm SPF/DMARC/CAA như mục 2.
-2. Sửa `.env`: `MAIL_DOMAINS=flashmail.pro,mail-jp.net,domain-moi.com`. Domain đầu tiên là mặc định khi chỉ ghi phần tên (API admin, đường dẫn `/inbox/abc`).
+2. Sửa `.env`: `MAIL_DOMAINS=flashmail.pro,mail-jp.net,domain-moi.com`. Domain đầu tiên là mặc định khi chỉ ghi phần tên (API admin).
 3. `docker compose up -d app`.
 
 Trang chủ tự thêm domain mới vào tiêu đề và gợi ý ô nhập, và nhận địa chỉ của domain đó (địa chỉ domain khác bị báo *Email sai*); trang quản trị tự thêm cột và màu cho domain mới (hai domain đầu có màu riêng, từ domain thứ ba gộp vào nhóm *Khác* trên biểu đồ nhưng vẫn có cột riêng trong bảng). Bỏ một domain khỏi `MAIL_DOMAINS` thì SMTP ngừng nhận cho domain đó; thư cũ vẫn xem được trong trang quản trị tới khi hết hạn lưu. Số liệu theo domain bắt đầu được ghi từ phiên bản này; thư nhận trước đó hiện là *Chưa phân loại*.

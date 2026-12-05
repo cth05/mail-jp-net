@@ -107,7 +107,7 @@ func (h *Handler) isReserved(addr string) bool {
 func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("GET /static/", http.StripPrefix("/static/", httpx.CacheStatic(http.FileServerFS(staticFS))))
 	mux.HandleFunc("GET /{$}", h.index)
-	mux.HandleFunc("GET /inbox/{addr}", h.index)
+	mux.HandleFunc("GET /inbox/", inboxRedirect)
 	mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/static/favicon.svg?v="+assetVersion, http.StatusMovedPermanently)
 	})
@@ -176,6 +176,15 @@ func (h *Handler) index(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 	w.Write(buf.Bytes())
+}
+
+// inboxRedirect: bản cũ đặt địa chỉ email trong đường dẫn (/inbox/<email>). Nay
+// email không bao giờ nằm trong URL: liên kết, dấu trang cũ đều chuyển về trang
+// chủ, không mang theo email (cũng không điền sẵn vào ô nhập).
+func inboxRedirect(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	http.Redirect(w, r, "/", http.StatusFound)
 }
 
 // heroNames: tên site đứng đầu, sau đó là các domain nhận thư khác tên site.

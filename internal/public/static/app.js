@@ -56,6 +56,7 @@
     $('lang-code').textContent = lang.toUpperCase();
     document.querySelectorAll('[data-lang]').forEach(function (b) { b.classList.toggle('active', b.dataset.lang === lang); });
     syncTheme();
+    syncTitle();
     syncToggles();
     if (state.email) renderList();
     updateLive();
@@ -508,7 +509,9 @@
     if (!state.email) return;
     var email = state.email;
     dropToken(email);
+    forgetNav(email);
     closeInbox(false);
+    history.replaceState(null, '', '/');
     fillAddress(email);
     setError(t('err.expired'));
     renderRecent();
@@ -540,8 +543,8 @@
     closeReader(true);
     renderList();
     showView('inbox');
-    if (push) history.pushState({ email: email }, '', '/inbox/' + encodeURIComponent(email).replace('%40', '@'));
-    document.title = email + ' · ' + CFG.site;
+    if (push) history.pushState({ mj: rememberNav(email) }, '', '/');
+    syncTitle();
     loadInbox(state.gen);
   }
 
@@ -552,8 +555,8 @@
     state.gen++;
     showView('home');
     renderRecent();
-    document.title = CFG.site;
-    if (push) history.pushState({}, '', '/');
+    syncTitle();
+    if (push) history.pushState(null, '', '/');
     setTimeout(function () { $('email').focus(); }, 50);
   }
 
@@ -645,7 +648,7 @@
     });
     if (document.hidden) {
       state.unseenWhileHidden += fresh.length;
-      document.title = t('title.new', { n: state.unseenWhileHidden }) + ' · ' + CFG.site;
+      syncTitle();
       if (store.get('notify', false) && 'Notification' in window && Notification.permission === 'granted') {
         try {
           var n = new Notification(title + ' — ' + state.email, {
@@ -661,7 +664,7 @@
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden && state.email) {
       state.unseenWhileHidden = 0;
-      document.title = state.email + ' · ' + CFG.site;
+      syncTitle();
     }
   });
 
@@ -1039,7 +1042,10 @@
     var email = state.email;
     if (!email) return;
     dropToken(email);
-    closeInbox(true);
+    forgetNav(email);
+    // Thay mục lịch sử hiện tại (không thêm mục mới): nút Back không đưa về hộp thư đã rời.
+    closeInbox(false);
+    history.replaceState(null, '', '/');
     toast({ type: 'success', title: t('inbox.loggedOut'), body: email, duration: 3000 });
   });
 
@@ -1109,18 +1115,49 @@
   });
 
   // ---------------------------------------------------------------- điều hướng
+  // Địa chỉ email không bao giờ nằm trong URL, lịch sử trình duyệt hay tiêu đề tab:
+  // URL luôn là "/", mỗi mục lịch sử của hộp thư chỉ giữ một mã ngẫu nhiên, còn
+  // email ứng với mã đó nằm trong sessionStorage (riêng từng tab, mất khi đóng tab).
+  // Nhờ vậy nút Back/Forward và tải lại trang vẫn mở đúng hộp thư.
+  var NAV_KEY = 'mj.nav';
+  function navMap() {
+    try { return JSON.parse(sessionStorage.getItem(NAV_KEY)) || {}; } catch (e) { return {}; }
+  }
+  function saveNav(m) {
+    try {
+      if (Object.keys(m).length) sessionStorage.setItem(NAV_KEY, JSON.stringify(m));
+      else sessionStorage.removeItem(NAV_KEY);
+    } catch (e) {}
+  }
+  function rememberNav(email) {
+    var m = navMap(), keys = Object.keys(m);
+    // Giữ tối đa 30 mục gần nhất, đủ cho nút Back trong một phiên.
+    while (keys.length >= 30) delete m[keys.shift()];
+    var k = Math.random().toString(36).slice(2, 10) + keys.length.toString(36);
+    m[k] = email;
+    saveNav(m);
+    return k;
+  }
+  function forgetNav(email) {
+    var m = navMap();
+    Object.keys(m).forEach(function (k) { if (m[k] === email) delete m[k]; });
+    saveNav(m);
+  }
+  function syncTitle() {
+    if (!state.email) { document.title = CFG.site; return; }
+    document.title = (state.unseenWhileHidden ? t('title.new', { n: state.unseenWhileHidden }) : t('inbox.title')) + ' · ' + CFG.site;
+  }
+
   function route() {
-    var m = location.pathname.match(/^\/inbox\/([^/]+)$/);
-    if (m) {
-      var email = decodeURIComponent(m[1]).toLowerCase();
-      if (email.indexOf('@') < 0) email += '@' + CFG.domains[0];
-      var tok = validToken(email);
+    // Liên kết kiểu cũ /inbox/... (máy chủ đã chuyển về "/") hoặc đường dẫn lạ: đưa về "/".
+    if (location.pathname !== '/') history.replaceState(null, '', '/');
+    var k = history.state && history.state.mj;
+    if (k) {
+      var email = navMap()[k];
+      var tok = email && validToken(email);
       if (tok) { if (state.email !== email) openInbox(email, tok, false); return; }
-      if (state.email) closeInbox(false);
-      fillAddress(email);
-      history.replaceState({}, '', '/');
-      setTimeout(function () { $('access-btn').focus(); }, 60);
-      return;
+      // Hết hạn hoặc đã đăng xuất: mục lịch sử này không còn mở được hộp thư nào.
+      history.replaceState(null, '', '/');
     }
     if (state.email) closeInbox(false);
   }

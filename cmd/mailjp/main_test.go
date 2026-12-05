@@ -592,6 +592,41 @@ func TestHomeDefaults(t *testing.T) {
 	}
 }
 
+// TestNoEmailInURL: email không bao giờ nằm trong URL. Đường dẫn kiểu cũ /inbox/<email>
+// chuyển thẳng về "/" (không giữ email ở đâu cả), trang và script không dựng URL có email.
+func TestNoEmailInURL(t *testing.T) {
+	e := newEnv(t)
+	noFollow := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	for _, p := range []string{"/inbox/abc@flashmail.pro", "/inbox/abc", "/inbox/", "/inbox/a/b"} {
+		req, _ := http.NewRequest("GET", e.http.URL+p, nil)
+		resp, err := noFollow.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusFound || resp.Header.Get("Location") != "/" {
+			t.Errorf("%s: %d → %q, cần 302 → \"/\"", p, resp.StatusCode, resp.Header.Get("Location"))
+		}
+		if resp.Header.Get("Cache-Control") != "no-store" {
+			t.Errorf("%s: Cache-Control %q", p, resp.Header.Get("Cache-Control"))
+		}
+	}
+	var home string
+	if code := e.do(nil, "GET", "/inbox/abc@flashmail.pro", nil, "", &home); code != 200 || !strings.Contains(home, `id="email"`) {
+		t.Fatalf("theo chuyển hướng: %d", code)
+	}
+	if strings.Contains(home, "abc@flashmail.pro") {
+		t.Error("trang chủ sau chuyển hướng vẫn chứa email từ đường dẫn")
+	}
+	var js string
+	if code := e.do(nil, "GET", "/static/app.js", nil, "", &js); code != 200 || !strings.Contains(js, "history.pushState") {
+		t.Fatalf("app.js: %d", code)
+	}
+	if strings.Contains(js, "'/inbox/'") || strings.Contains(js, "pushState({ email") {
+		t.Error("app.js vẫn đưa email vào URL hoặc lịch sử trình duyệt")
+	}
+}
+
 func TestRetentionCleanup(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
