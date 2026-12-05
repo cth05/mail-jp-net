@@ -19,6 +19,9 @@ var (
 	ErrMissing     = errors.New("captcha: thiếu token")
 	ErrFailed      = errors.New("captcha: xác minh thất bại")
 	ErrUnavailable = errors.New("captcha: không gọi được Google")
+	// ErrConfig: Google từ chối khoá bí mật — lỗi cấu hình của máy chủ, không phải
+	// lỗi của người dùng (RECAPTCHA_SECRET_KEY sai hoặc không cùng cặp với site key).
+	ErrConfig = errors.New("captcha: Google từ chối RECAPTCHA_SECRET_KEY")
 )
 
 // DefaultEndpoint là API siteverify của Google.
@@ -89,6 +92,11 @@ func (v *Verifier) Verify(ctx context.Context, token, remoteIP string) error {
 		return fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
 	if !r.Success {
+		for _, c := range r.ErrorCodes {
+			if c == "invalid-input-secret" || c == "missing-input-secret" {
+				return fmt.Errorf("%w: %v", ErrConfig, r.ErrorCodes)
+			}
+		}
 		return fmt.Errorf("%w: %v", ErrFailed, r.ErrorCodes)
 	}
 	if v.Version == "v3" {

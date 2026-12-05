@@ -55,8 +55,11 @@ type Handler struct {
 	APIAllow  []netip.Prefix
 	SMTPHost  string
 	Reserved  []string // tên hộp thư dành riêng (người dùng không mở được)
-	Started   time.Time
-	Log       *slog.Logger
+	// Captcha mô tả chế độ reCAPTCHA (config.CaptchaMode), CaptchaSiteKey là site key
+	// công khai — hiện ở trang Cài đặt để đối chiếu với khoá trên Google.
+	Captcha, CaptchaSiteKey string
+	Started                 time.Time
+	Log                     *slog.Logger
 
 	pages map[string]*template.Template
 }

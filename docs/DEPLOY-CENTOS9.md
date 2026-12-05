@@ -191,17 +191,49 @@ reCAPTCHA chặn bot dò hàng loạt hộp thư ở nút **Truy cập**.
 
 1. Mở <https://www.google.com/recaptcha/admin/create> và đăng nhập Google.
 2. **Nhãn**: `mail-jp.net`.
-3. **Loại reCAPTCHA**:
-   - *Thử thách (v2)* → *Hộp kiểm "Tôi không phải là người máy"*. Đây là lựa chọn khuyến nghị, tương ứng `RECAPTCHA_VERSION=v2`.
-   - hoặc *Dựa trên điểm số (v3)*: không hiện hộp kiểm, tương ứng `RECAPTCHA_VERSION=v3`.
+3. **Loại reCAPTCHA**: chọn một trong hai loại dưới đây. `RECAPTCHA_VERSION` trong `.env` phải **khớp đúng loại khoá**:
+
+   | Loại khoá chọn trên Google | `RECAPTCHA_VERSION` | Người dùng thấy |
+   |---|---|---|
+   | *Thử thách (v2)* → *Hộp kiểm "Tôi không phải là người máy"* (khuyến nghị) | `v2` | Ô tích "Tôi không phải là người máy" |
+   | *Dựa trên điểm số (v3)* | `v3` | Không có ô tích, chỉ có dòng chữ nhỏ về Google |
+
+   - Đừng chọn *Huy hiệu reCAPTCHA vô hình* (v2 vô hình) hoặc *Android*: ứng dụng không hỗ trợ.
+   - Sai loại (ví dụ khoá v3 nhưng `.env` để `v2`) thì ô captcha hiện **`ERROR for site owner: Invalid key type`**. Cách sửa ở mục 6.1.
 4. **Tên miền**: `mail-jp.net` (thêm `localhost` nếu muốn thử trên máy).
 5. Bấm **Gửi**, sau đó sao chép:
    - **Khóa trang web** (site key) → `RECAPTCHA_SITE_KEY`
    - **Khóa bí mật** (secret key) → `RECAPTCHA_SECRET_KEY`
 
+   Hai khoá phải cùng một cặp (cùng một khoá trên Google). Đổi khoá thì đổi cả hai.
+
 > Google có thể yêu cầu gắn khóa với một dự án Google Cloud. Cứ làm theo hướng dẫn trên màn hình; khóa vẫn dùng được bình thường.
 >
 > VPS phải gọi được `https://www.google.com` để xác minh captcha. Nếu không gọi được, người dùng sẽ thấy lỗi *"Không kết nối được dịch vụ captcha"*.
+
+### 6.1. Lỗi reCAPTCHA thường gặp
+
+Ô captcha trên trang chủ hiện chữ đỏ *ERROR for site owner: …*:
+
+| Thông báo | Nguyên nhân | Cách sửa |
+|---|---|---|
+| `Invalid key type` | Loại khoá trên Google khác `RECAPTCHA_VERSION` | Xem loại khoá (bên dưới), sửa `RECAPTCHA_VERSION` cho khớp; nếu là khoá *v2 vô hình* thì tạo khoá mới loại *Hộp kiểm* |
+| `Invalid domain for site key` | `mail-jp.net` chưa có trong danh sách tên miền của khoá | Thêm `mail-jp.net` vào mục *Tên miền* của khoá, đợi vài phút |
+| `Invalid site key` | `RECAPTCHA_SITE_KEY` sai, thiếu ký tự, hoặc dán nhầm khoá bí mật | Sao chép lại **Khóa trang web** |
+
+Xem loại của khoá đang dùng: mở <https://www.google.com/recaptcha/admin>, chọn trang `mail-jp.net`, bấm biểu tượng **Cài đặt** (bánh răng). Dòng *Loại reCAPTCHA* ghi *v2 Hộp kiểm*, *v2 Vô hình* hoặc *v3*. Nếu khoá được quản lý trong Google Cloud Console (*Security → reCAPTCHA*): khoá *dựa trên điểm số* là `v3`, khoá *thử thách hộp kiểm* là `v2`. Không đổi được loại của một khoá đã tạo; muốn loại khác thì tạo khoá mới.
+
+Ứng dụng đang chạy với chế độ nào thì xem ở trang quản trị → **Cài đặt** → *Google reCAPTCHA* (có ghi loại khoá cần dùng và site key), hoặc dòng log khởi động `"recaptcha":"v2 — …"`.
+
+Sửa `.env` xong, áp dụng bằng:
+
+```bash
+cd /opt/mail-jp-net/deploy
+docker compose up -d app        # tạo lại container với .env mới ("restart" KHÔNG đọc lại .env)
+./ops.sh logs app 20 | grep recaptcha
+```
+
+Rồi tải lại trang chủ (Ctrl+F5). Nếu ô captcha đã hiện bình thường mà bấm **Truy cập** vẫn báo *"Không kết nối được dịch vụ captcha"* và log có `Google từ chối RECAPTCHA_SECRET_KEY`, thì khoá bí mật sai hoặc không cùng cặp với site key.
 
 ## 7. Tạo file cấu hình .env
 
@@ -234,6 +266,7 @@ SESSION_SECRET=3f9c...(64 ký tự hex)
 API_KEY=a71e...(64 ký tự hex)
 ADMIN_PASSWORD_HASH='$2a$12$....'      # giữ dấu nháy đơn vì có ký tự $
 
+# RECAPTCHA_VERSION khớp loại khoá ở mục 6: v2 = Hộp kiểm, v3 = Dựa trên điểm số
 RECAPTCHA_VERSION=v2
 RECAPTCHA_SITE_KEY=6Lc...
 RECAPTCHA_SECRET_KEY=6Lc...
@@ -444,7 +477,8 @@ Trang chủ tự hiện ô chọn domain khi có từ hai domain trở lên; tra
 | Caddy không lấy được chứng chỉ | DNS chưa trỏ đúng, cổng 80/443 bị chặn | `docker compose logs caddy`, kiểm tra DNS và firewalld |
 | App khởi động lỗi `permission denied` với `/data` | Thư mục `data` chưa đổi chủ | `chown -R 65532:65532 /opt/mail-jp-net/deploy/data` |
 | Bị chặn ghi dù đã `chown` (SELinux) | Thiếu nhãn `:Z` hoặc nhãn hỏng | `ausearch -m avc -ts recent`; `chcon -Rt container_file_t deploy/data` |
-| Người dùng thấy *"Không kết nối được dịch vụ captcha"* | VPS không gọi được `www.google.com` | `curl -I https://www.google.com` trên VPS |
+| Ô captcha báo *ERROR for site owner: Invalid key type* | Loại khoá Google khác `RECAPTCHA_VERSION` | Mục 6.1 |
+| Người dùng thấy *"Không kết nối được dịch vụ captcha"* | VPS không gọi được `www.google.com`, hoặc khoá bí mật sai (log có `Google từ chối RECAPTCHA_SECRET_KEY`) | `curl -I https://www.google.com` trên VPS; mục 6.1 |
 | Người dùng thấy *"Bạn thao tác quá nhanh…"* hoặc *"Bạn đã mở quá nhiều hộp thư khác nhau…"* | Rate limit theo IP (chống quét) | Tăng `ACCESS_PER_MINUTE` / `MAILBOXES_PER_HOUR` nếu nhiều người dùng chung IP |
 | Mọi người bị coi là cùng một IP | Đứng sau proxy/CDN khác | Xem [Phụ lục A](#phụ-lục-a-dùng-cloudflare) |
 | Quên mật khẩu admin | | Mục 10.5 |

@@ -496,7 +496,7 @@ func TestMultiDomain(t *testing.T) {
 			"Thư nhận theo domain", "@mail-jp.net", "@flashmail.pro", "data-domains=",
 		},
 		"/admin/stats/day/" + now.Format("2006-01-02"): {"Thư nhận theo domain"},
-		"/admin/settings": {"<code>admin@</code>", "<code>@mail-jp.net</code>"},
+		"/admin/settings": {"<code>admin@</code>", "<code>@mail-jp.net</code>", "Google reCAPTCHA"},
 		"/admin/api-docs": {"abc@mail-jp.net", "invalid_domain"},
 	}
 	for path, wants := range checks {

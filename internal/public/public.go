@@ -228,6 +228,9 @@ func (h *Handler) postAccess(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, captcha.ErrUnavailable):
 			h.Log.Error("không xác minh được captcha", "err", err)
 			httpx.Error(w, http.StatusServiceUnavailable, "captcha_unavailable")
+		case errors.Is(err, captcha.ErrConfig):
+			h.Log.Error("Google từ chối RECAPTCHA_SECRET_KEY: kiểm tra khoá bí mật có đúng và cùng cặp với RECAPTCHA_SITE_KEY", "err", err)
+			httpx.Error(w, http.StatusServiceUnavailable, "captcha_unavailable")
 		default:
 			h.Counters.Blocked()
 			h.Log.Info("captcha sai", "ip", ip, "err", err)

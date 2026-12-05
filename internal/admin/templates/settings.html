@@ -34,6 +34,7 @@
   <dl class="meta-grid">
     <dt>Domain nhận mail</dt><dd>{{range $i, $x := $d.Domains}}{{if $i}}, {{end}}<code>@{{$x}}</code>{{end}}</dd>
     <dt>Hộp thư dành riêng</dt><dd>{{if $d.Reserved}}{{range $i, $x := $d.Reserved}}{{if $i}}, {{end}}<code>{{$x}}@</code>{{end}}<br><span class="muted small">Vẫn nhận thư (xem ở mục Tất cả thư) nhưng người dùng không mở được trên trang chính. Đặt bằng <code>RESERVED_MAILBOXES</code>.</span>{{else}}<span class="muted">Không có (<code>RESERVED_MAILBOXES=-</code>)</span>{{end}}</dd>
+    <dt>Google reCAPTCHA</dt><dd>{{if $d.SiteKey}}{{$d.Captcha}}<br><span class="muted small">Site key <code>{{$d.SiteKey}}</code>. Khoá trên Google khác loại thì ô captcha báo <i>Invalid key type</i>: sửa <code>RECAPTCHA_VERSION</code> hoặc tạo khoá đúng loại.</span>{{else}}<span class="muted">Tắt (chưa đặt <code>RECAPTCHA_SITE_KEY</code>/<code>RECAPTCHA_SECRET_KEY</code>)</span>{{end}}</dd>
     <dt>Máy chủ SMTP (MX)</dt><dd><code>{{$d.SMTPHost}}</code></dd>
     <dt>Thời gian lưu thư</dt><dd>{{$d.Retention}} ngày, tự dọn dẹp định kỳ</dd>
     <dt>Dung lượng DB</dt><dd>{{bytes $d.DBBytes}}</dd>

@@ -38,6 +38,10 @@ func TestV2(t *testing.T) {
 	if err := bad.Verify(context.Background(), "tok", ""); !errors.Is(err, ErrFailed) {
 		t.Fatalf("token sai: %v", err)
 	}
+	wrongSecret := &Verifier{Secret: "s3cret", Version: "v2", Endpoint: fakeGoogle(t, `{"success":false,"error-codes":["invalid-input-secret"]}`)}
+	if err := wrongSecret.Verify(context.Background(), "tok", ""); !errors.Is(err, ErrConfig) {
+		t.Fatalf("khoá bí mật sai phải là lỗi cấu hình: %v", err)
+	}
 	down := &Verifier{Secret: "s3cret", Endpoint: "http://127.0.0.1:1"}
 	if err := down.Verify(context.Background(), "tok", ""); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("Google lỗi: %v", err)

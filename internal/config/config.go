@@ -140,7 +140,7 @@ func Load(requireSecrets bool) (*Config, error) {
 	}
 
 	if c.RecaptchaVersion != "v2" && c.RecaptchaVersion != "v3" {
-		errs = append(errs, fmt.Errorf("RECAPTCHA_VERSION=%q phải là v2 hoặc v3", c.RecaptchaVersion))
+		errs = append(errs, fmt.Errorf("RECAPTCHA_VERSION=%q phải là v2 (khoá hộp kiểm) hoặc v3 (khoá dựa trên điểm số); khoá v2 vô hình không được hỗ trợ", c.RecaptchaVersion))
 	}
 	if (c.RecaptchaSiteKey == "") != (c.RecaptchaSecretKey == "") {
 		errs = append(errs, errors.New("cần điền cả RECAPTCHA_SITE_KEY và RECAPTCHA_SECRET_KEY (hoặc bỏ trống cả hai)"))
@@ -214,6 +214,19 @@ func Load(requireSecrets bool) (*Config, error) {
 
 // CaptchaEnabled cho biết đã cấu hình Google reCAPTCHA hay chưa.
 func (c *Config) CaptchaEnabled() bool { return c.RecaptchaSecretKey != "" }
+
+// CaptchaMode mô tả chế độ reCAPTCHA đang chạy, kèm loại khoá Google tương ứng
+// (khoá khác loại → widget báo "ERROR for site owner: Invalid key type").
+func (c *Config) CaptchaMode() string {
+	switch {
+	case !c.CaptchaEnabled():
+		return "tắt"
+	case c.RecaptchaVersion == "v3":
+		return fmt.Sprintf("v3 — cần khoá loại “Dựa trên điểm số (v3)”, điểm tối thiểu %.2g", c.RecaptchaMinScore)
+	default:
+		return "v2 — cần khoá loại “Thử thách (v2) → Hộp kiểm Tôi không phải là người máy”"
+	}
+}
 
 func env(key, def string) string {
 	if v := strings.TrimSpace(os.Getenv(key)); v != "" {

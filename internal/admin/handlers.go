@@ -636,6 +636,8 @@ type settingsData struct {
 	SMTPHost  string
 	Domains   []string
 	Reserved  []string
+	Captcha   string
+	SiteKey   string
 	Retention int
 	DBBytes   int64
 	Uptime    string
@@ -645,6 +647,7 @@ func (h *Handler) settingsData(r *http.Request) settingsData {
 	_, total, _ := h.DB.SizeBytes(r.Context())
 	up := time.Since(h.Started).Round(time.Minute)
 	return settingsData{SMTPHost: h.SMTPHost, Domains: h.Domains, Reserved: h.Reserved, Retention: int(h.Retention.Hours() / 24),
+		Captcha: h.Captcha, SiteKey: h.CaptchaSiteKey,
 		DBBytes: total, Uptime: fmt.Sprintf("%d ngày %d giờ %d phút", int(up.Hours())/24, int(up.Hours())%24, int(up.Minutes())%60)}
 }
 

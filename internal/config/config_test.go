@@ -63,3 +63,24 @@ func TestReservedMailboxes(t *testing.T) {
 		}
 	}
 }
+
+func TestCaptchaMode(t *testing.T) {
+	t.Setenv("RECAPTCHA_SITE_KEY", "")
+	t.Setenv("RECAPTCHA_SECRET_KEY", "")
+	c, err := Load(false)
+	if err != nil || c.CaptchaMode() != "tắt" {
+		t.Fatalf("không có khoá: %q %v", c.CaptchaMode(), err)
+	}
+	t.Setenv("RECAPTCHA_SITE_KEY", "site")
+	t.Setenv("RECAPTCHA_SECRET_KEY", "secret")
+	for v, want := range map[string]string{"": "Hộp kiểm", "v2": "Hộp kiểm", "V3": "Dựa trên điểm số (v3)"} {
+		t.Setenv("RECAPTCHA_VERSION", v)
+		if c, err = Load(false); err != nil || !strings.Contains(c.CaptchaMode(), want) {
+			t.Errorf("RECAPTCHA_VERSION=%q: %q %v", v, c.CaptchaMode(), err)
+		}
+	}
+	t.Setenv("RECAPTCHA_VERSION", "v2-invisible")
+	if _, err := Load(false); err == nil || !strings.Contains(err.Error(), "RECAPTCHA_VERSION") {
+		t.Errorf("loại không hỗ trợ phải báo lỗi: %v", err)
+	}
+}

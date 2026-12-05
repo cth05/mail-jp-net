@@ -156,7 +156,8 @@ func wire(ctx context.Context, cfg *config.Config, log *slog.Logger, database *d
 		Path: cfg.AdminPath, SiteName: cfg.SiteName, SiteURL: cfg.SiteURL, DB: database, Hub: hb, Stats: statsSvc,
 		Keys: keys, Auth: admin.NewAuth(cfg.SessionSecret, pwHash, cfg.CookieSecure, cfg.AdminPath),
 		Domains: domains, IP: ip, Loc: cfg.Location, Retention: cfg.MailRetention, MaxWait: cfg.MaxWait,
-		APIAllow: cfg.AdminAPIAllow, SMTPHost: cfg.SMTPHostname, Reserved: cfg.Reserved, Started: time.Now(), Log: log,
+		APIAllow: cfg.AdminAPIAllow, SMTPHost: cfg.SMTPHostname, Reserved: cfg.Reserved,
+		Captcha: cfg.CaptchaMode(), CaptchaSiteKey: cfg.RecaptchaSiteKey, Started: time.Now(), Log: log,
 	}
 	if err := adm.Init(); err != nil {
 		return nil, err
@@ -228,7 +229,7 @@ func serve() error {
 		log.Warn("RESERVED_MAILBOXES không chặn các hộp thư CA dùng để xác minh domain qua email — "+
 			"ai cũng có thể mở chúng và nhận thư xác minh chứng chỉ", "thiếu", strings.Join(missing, ","))
 	}
-	log.Info("mailjp đã khởi động", "smtp", cfg.SMTPAddr, "http", cfg.HTTPAddr, "domains", cfg.MailDomains,
+	log.Info("mailjp đã khởi động", "smtp", cfg.SMTPAddr, "http", cfg.HTTPAddr, "domains", cfg.MailDomains, "recaptcha", cfg.CaptchaMode(),
 		"retention", cfg.MailRetention.String(), "admin", cfg.AdminPath)
 
 	select {
