@@ -516,6 +516,31 @@ func TestMultiDomain(t *testing.T) {
 	if strings.Contains(body, "an@flashmail.pro") {
 		t.Error("lọc domain mail-jp.net vẫn hiện thư của flashmail.pro")
 	}
+	// Ô hộp thư chỉ ghi tên + chọn domain → ghép với domain đã chọn; địa chỉ đầy
+	// đủ khác domain đã chọn → ô domain theo địa chỉ (không AND ra 0 thư).
+	for _, tc := range []struct{ path, want, not, sel string }{
+		{"/admin/messages?mailbox=an&domain=mail-jp.net", "Cho an ở mail-jp.net", "Cho an ở flashmail.pro", "mail-jp.net"},
+		{"/admin/messages?mailbox=an&domain=flashmail.pro", "Cho an ở flashmail.pro", "Cho an ở mail-jp.net", "flashmail.pro"},
+		{"/admin/messages?mailbox=an%40mail-jp.net&domain=flashmail.pro", "Cho an ở mail-jp.net", "Cho an ở flashmail.pro", "mail-jp.net"},
+		{"/admin/messages?mailbox=an", "Cho an ở flashmail.pro", "Cho an ở mail-jp.net", ""},
+	} {
+		body = ""
+		e.do(c, "GET", tc.path, nil, "", &body)
+		if !strings.Contains(body, tc.want) || strings.Contains(body, tc.not) {
+			t.Errorf("GET %s: cần %q, không được có %q", tc.path, tc.want, tc.not)
+		}
+		if tc.sel != "" && !strings.Contains(body, `<option value="`+tc.sel+`" selected>`) {
+			t.Errorf("GET %s: ô domain phải chọn %s", tc.path, tc.sel)
+		}
+	}
+	// Mọi khoảng ngày/tuần/tháng trong API luôn có "domains" (mảng, kể cả rỗng).
+	var raw map[string]any
+	e.do(nil, "GET", "/api/admin/v1/stats?period=day&n=3", key, "", &raw)
+	for i, bk := range raw["buckets"].([]any) {
+		if d, ok := bk.(map[string]any)["domains"].([]any); !ok || d == nil {
+			t.Errorf("bucket %d thiếu mảng domains: %v", i, bk)
+		}
+	}
 	var sj struct {
 		Domains []string `json:"domains"`
 	}

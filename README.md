@@ -60,7 +60,7 @@ mkdir -p data && chown 65532:65532 data
 docker compose up -d --build
 ```
 
-DNS cần có: `A mail-jp.net`, `A mx.flashmail.pro` → IP VPS; `MX flashmail.pro` và `MX mail-jp.net` → `mx.flashmail.pro`; nên thêm `CAA` chỉ cho phép Let's Encrypt. Chi tiết ở mục 2 của hướng dẫn.
+DNS cần có: `A mail-jp.net`, `A mx.flashmail.pro` → IP VPS; `MX flashmail.pro` và `MX mail-jp.net` → `mx.flashmail.pro`; nên thêm `CAA` chỉ cho phép Let's Encrypt (dùng Cloudflare thì phải tắt Universal SSL thì CAA mới có tác dụng, xem Phụ lục A). Chi tiết ở mục 2 của hướng dẫn.
 
 ## Phát triển
 

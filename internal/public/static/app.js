@@ -369,15 +369,26 @@
   }
 
   // Domain nhận: ô chọn (khi có nhiều domain) + chữ ở tiêu đề.
-  var heroTimer = null, heroIdx = 0;
+  // heroTarget là domain tiêu đề đang hiện hoặc đang chuyển tới; heroFade là
+  // lần chuyển đang chờ — huỷ nó trước khi đổi để không lần nào ghi đè lựa chọn mới.
+  var heroTimer = null, heroIdx = 0, heroFade = null, heroTarget = CFG.domains[0];
   function reduceMotion() { return window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches; }
 
-  function showHeroDomain(dom) {
+  function showHeroDomain(dom, instant) {
     var box = $('hero-domain'), txt = $('hero-domain-text');
-    if (!box || !txt || txt.textContent === '@' + dom) return;
-    if (reduceMotion() || document.hidden) { txt.textContent = '@' + dom; return; }
+    if (!box || !txt || heroTarget === dom) return;
+    heroTarget = dom;
+    heroIdx = Math.max(0, CFG.domains.indexOf(dom));
+    clearTimeout(heroFade);
+    heroFade = null;
+    if (instant || reduceMotion() || document.hidden) {
+      box.classList.remove('out', 'in');
+      txt.textContent = '@' + dom;
+      return;
+    }
     box.classList.add('out');
-    setTimeout(function () {
+    heroFade = setTimeout(function () {
+      heroFade = null;
       txt.textContent = '@' + dom;
       box.classList.remove('out');
       box.classList.add('in');
@@ -388,26 +399,26 @@
 
   // Luân phiên các domain ở tiêu đề cho tới khi người dùng tự chọn domain.
   function startHeroRotation() {
-    if (!$('hero-domain') || CFG.domains.length < 2 || reduceMotion()) return;
+    if (heroTimer || !$('hero-domain') || CFG.domains.length < 2 || reduceMotion()) return;
     heroTimer = setInterval(function () {
       if (document.hidden || state.email) return;
-      heroIdx = (heroIdx + 1) % CFG.domains.length;
-      showHeroDomain(CFG.domains[heroIdx]);
+      showHeroDomain(CFG.domains[(heroIdx + 1) % CFG.domains.length]);
     }, 2800);
   }
   function stopHeroRotation() {
     if (heroTimer) { clearInterval(heroTimer); heroTimer = null; }
   }
 
-  // pickDomain đặt domain trên ô chọn; byUser = người dùng tự chọn (ghi nhớ cho lần sau).
+  // pickDomain đặt domain trên ô chọn; byUser = người dùng tự chọn (ghi nhớ cho
+  // lần sau, dừng luân phiên). Khi không luân phiên, tiêu đề luôn khớp ô chọn.
   function pickDomain(dom, byUser) {
     if (CFG.domains.indexOf(dom) < 0) return false;
     if ($('domain')) $('domain').value = dom;
     if (byUser) {
       store.set('domain', dom);
       stopHeroRotation();
-      showHeroDomain(dom);
     }
+    if (byUser || !heroTimer) showHeroDomain(dom, !byUser);
     return true;
   }
 
@@ -1101,10 +1112,17 @@
     setTimeout(function () { splitTyped(self); }, 0);
   });
   if ($('domain')) {
+    // Chọn bằng chuột/chạm thì chuyển con trỏ về ô tên. Chọn bằng bàn phím thì
+    // giữ focus ở ô chọn: trình duyệt bắn "change" ở mỗi lần nhấn mũi tên, nên
+    // chuyển focus sẽ khiến không thể duyệt tiếp các domain.
+    var domainByPointer = false;
+    $('domain').addEventListener('pointerdown', function () { domainByPointer = true; });
+    $('domain').addEventListener('keydown', function () { domainByPointer = false; });
+    $('domain').addEventListener('blur', function () { domainByPointer = false; });
     $('domain').addEventListener('change', function () {
       pickDomain(this.value, true);
       setError('');
-      $('local').focus();
+      if (domainByPointer) { domainByPointer = false; $('local').focus(); }
     });
   }
   $('random-btn').addEventListener('click', function () {

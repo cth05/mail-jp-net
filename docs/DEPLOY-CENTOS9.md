@@ -73,7 +73,7 @@ Tạo các bản ghi sau (thay `203.0.113.10` bằng IP VPS):
 
 > **Quan trọng khi cho `mail-jp.net` nhận mail.** Sau khi trỏ MX, *mọi* thư gửi tới `@mail-jp.net` đều vào hệ thống hộp thư tạm, và ai biết địa chỉ đều đọc được. Vì vậy:
 > - Nếu `mail-jp.net` đang dùng email thật (Google Workspace, Zoho…), bản ghi MX cũ sẽ bị thay thế: đừng dùng địa chỉ `@mail-jp.net` cho tài khoản quan trọng (nhà đăng ký tên miền, Cloudflare, VPS…). Nếu domain đang gửi mail qua dịch vụ khác thì **không** thêm `v=spf1 -all`; mỗi domain chỉ được có một bản ghi SPF.
-> - Một số tổ chức cấp chứng chỉ (CA) xác minh quyền sở hữu domain bằng cách gửi mail tới `admin@`, `administrator@`, `webmaster@`, `hostmaster@`, `postmaster@`. Ứng dụng đã **chặn người dùng mở các hộp thư này** (biến `RESERVED_MAILBOXES`; thư vẫn nhận và admin xem được). Bản ghi **CAA** ở trên chặn thêm một lớp: chỉ Let's Encrypt (không xác minh qua email) được cấp chứng chỉ cho domain.
+> - Một số tổ chức cấp chứng chỉ (CA) xác minh quyền sở hữu domain bằng cách gửi mail tới `admin@`, `administrator@`, `webmaster@`, `hostmaster@`, `postmaster@`. Ứng dụng đã **chặn người dùng mở các hộp thư này** (biến `RESERVED_MAILBOXES`; thư vẫn nhận và admin xem được). Bản ghi **CAA** ở trên chặn thêm một lớp: chỉ Let's Encrypt (không xác minh qua email) được cấp chứng chỉ cho domain. **Nếu dùng Cloudflare**, lớp CAA này chỉ có tác dụng khi đã tắt *Universal SSL*, xem [Phụ lục A](#phụ-lục-a-dùng-cloudflare).
 > - Không cần bản ghi A riêng cho `mx.mail-jp.net`: MX của `mail-jp.net` trỏ thẳng sang `mx.flashmail.pro`.
 
 > Nếu dùng Cloudflare: bản ghi `mx.flashmail.pro` **bắt buộc** để chế độ *DNS only* (đám mây xám), vì Cloudflare không chuyển tiếp SMTP. Bản ghi MX của `mail-jp.net` vẫn hoạt động kể cả khi `mail-jp.net` bật proxy (đám mây cam), vì nó trỏ tới `mx.flashmail.pro`. Xem thêm [Phụ lục A](#phụ-lục-a-dùng-cloudflare).
@@ -88,7 +88,7 @@ dig +short A mx.flashmail.pro
 dig +short CAA mail-jp.net
 ```
 
-Kết quả mong muốn: `203.0.113.10`, `10 mx.flashmail.pro.`, `10 mx.flashmail.pro.`, `203.0.113.10` và `0 issue "letsencrypt.org"`.
+Kết quả mong muốn: `203.0.113.10`, `10 mx.flashmail.pro.`, `10 mx.flashmail.pro.`, `203.0.113.10` và **chỉ một dòng** `0 issue "letsencrypt.org"`. Nếu dòng CAA còn liệt kê thêm `pki.goog`, `ssl.com`, `sectigo.com`… thì Cloudflare đang tự thêm CAA (xem Phụ lục A).
 
 ## 3. Chuẩn bị máy chủ CentOS 9
 
@@ -262,7 +262,7 @@ TZ=Asia/Ho_Chi_Minh
 | `TOKEN_TTL` | `24h` | Sau khi qua captcha, trình duyệt xem được hộp thư trong 24 giờ |
 | `ADMIN_API_ALLOW_IPS` | (rỗng) | Chỉ các IP/dải này gọi được REST API admin, ví dụ `203.0.113.5,198.51.100.0/24` |
 | `STATS_RETENTION` | `730d` | Giữ số liệu thống kê 2 năm |
-| `RESERVED_MAILBOXES` | `admin,administrator,webmaster,hostmaster,postmaster,abuse,security,root` | Tên hộp thư dành riêng: vẫn nhận thư (admin xem được) nhưng người dùng không mở được trên trang chính. Đặt `-` để tắt (không khuyến nghị) |
+| `RESERVED_MAILBOXES` | `admin,administrator,webmaster,hostmaster,postmaster,abuse,security,root` | Tên hộp thư dành riêng: vẫn nhận thư (admin xem được) nhưng người dùng không mở được trên trang chính. Chỉ ghi phần tên trước `@`, áp dụng cho mọi domain. Giá trị tự đặt **thay thế** danh sách mặc định (không cộng thêm), nên hãy giữ 5 tên đầu. Đặt `-` để tắt (không khuyến nghị) |
 
 > `ADMIN_PASSWORD_HASH` và `API_KEY` trong `.env` chỉ là **giá trị ban đầu**. Sau khi đổi mật khẩu hoặc tạo API key mới trong trang quản trị, giá trị trong DB được dùng.
 
@@ -456,7 +456,9 @@ Trang chủ tự hiện ô chọn domain khi có từ hai domain trở lên; tra
 
 - `mx.flashmail.pro`: **DNS only** (đám mây xám). Bắt buộc.
 - Bản ghi MX của `flashmail.pro` và `mail-jp.net`: Cloudflare luôn để DNS only, chỉ cần trỏ đúng về `mx.flashmail.pro`. Đừng để `mail-jp.net` thiếu MX rồi trông vào bản ghi A: khi bật proxy, A trỏ về IP Cloudflare và mail sẽ không tới.
-- Bản ghi CAA: khi bật proxy, Cloudflare tự thêm CAA cho các CA nó dùng để cấp chứng chỉ biên; không cần sửa gì.
+- Bản ghi CAA: khi *Universal SSL* đang bật (mặc định, kể cả khi mọi bản ghi để DNS only) mà domain có bản ghi CAA, Cloudflare **tự thêm CAA cho các CA nó dùng** (Let's Encrypt, Google Trust Services, SSL.com, Sectigo). Các bản ghi này không hiện trong dashboard nhưng có trong `dig`. Vì vậy CAA `letsencrypt.org` không còn giới hạn được CA, và có CA trong số đó cho phép xác minh domain bằng email `admin@…`.
+  - Mọi bản ghi của domain đều DNS only (khuyến nghị, Caddy tự lấy chứng chỉ): vào **SSL/TLS → Edge Certificates → Disable Universal SSL** cho cả `mail-jp.net` và `flashmail.pro`. Sau đó `dig +short CAA mail-jp.net` chỉ còn `0 issue "letsencrypt.org"`.
+  - Có bản ghi bật proxy (đám mây cam): Cloudflare cần Universal SSL để phục vụ HTTPS nên **không tắt được**. Khi đó `RESERVED_MAILBOXES` là lớp bảo vệ duy nhất, đừng tắt hoặc bớt các tên `admin`, `administrator`, `webmaster`, `hostmaster`, `postmaster`.
 - `mail-jp.net`: khuyến nghị **DNS only**. Caddy tự lấy chứng chỉ, IP người dùng chính xác.
 - Nếu muốn bật proxy (đám mây cam) cho `mail-jp.net`:
   1. Cloudflare → SSL/TLS → chế độ **Full (strict)**.

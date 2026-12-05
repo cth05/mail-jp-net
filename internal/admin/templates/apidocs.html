@@ -113,9 +113,13 @@ curl -s -H "X-API-Key: $KEY" '{{$d.BaseURL}}{{$d.Prefix}}/mailboxes?domain={{$d.
 #  "stored":{"messages":812,"mailboxes":233,...},
 #  "buckets":[{"key":"2026-11-30","label":"30/11–06/12","start":...,"end":...,
 #              "received":1520,"rejected":12,"bytes":81234567,"accesses":980,"blocked":7,
-#              "domains":[{{range $i, $x := $d.Domains}}{{if $i}},
-#                         {{end}}{"domain":"{{$x}}","received":{{if $i}}520{{else}}1000{{end}},"bytes":{{if $i}}27612345{{else}}53622222{{end}}}{{end}}]}, ...]}</pre>
-    <p class="muted small"><code>domains</code> trong mỗi khoảng là số thư nhận theo domain nhận (chỉ có domain có thư). Thư nhận trước khi có thống kê theo domain không nằm trong danh sách này, nên tổng của <code>domains</code> có thể nhỏ hơn <code>received</code>.</p>
+{{- if $d.Alt}}
+#              "domains":[{"domain":"{{$d.Domain}}","received":1000,"bytes":53622222},
+#                         {"domain":"{{$d.Alt}}","received":520,"bytes":27612345}]}, ...]}
+{{- else}}
+#              "domains":[{"domain":"{{$d.Domain}}","received":1520,"bytes":81234567}]}, ...]}
+{{- end}}</pre>
+    <p class="muted small"><code>domains</code> luôn có trong mỗi khoảng: số thư nhận theo domain nhận, sắp theo tên domain, chỉ gồm domain có thư (mảng rỗng <code>[]</code> nếu khoảng đó không có thư). Thư nhận trước khi có thống kê theo domain không nằm trong danh sách này, nên tổng của <code>domains</code> có thể nhỏ hơn <code>received</code>.</p>
   </div>
 </details>
 

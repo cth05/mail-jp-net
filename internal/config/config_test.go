@@ -2,6 +2,7 @@ package config
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -48,5 +49,17 @@ func TestReservedMailboxes(t *testing.T) {
 	t.Setenv("RESERVED_MAILBOXES", "-")
 	if c, _ = Load(false); len(c.Reserved) != 0 {
 		t.Errorf(`"-" phải tắt danh sách: %v`, c.Reserved)
+	}
+	// "admin@" (cách viết trong tài liệu) được hiểu là admin.
+	t.Setenv("RESERVED_MAILBOXES", "admin@, hostmaster")
+	if c, err = Load(false); err != nil || !slices.Equal(c.Reserved, []string{"admin", "hostmaster"}) {
+		t.Errorf(`"admin@" = %v, %v`, c.Reserved, err)
+	}
+	// Địa chỉ đầy đủ / tên sai không bao giờ khớp → báo lỗi thay vì lặng lẽ tắt bảo vệ.
+	for _, bad := range []string{"admin@mail-jp.net", "ad min", "x@@"} {
+		t.Setenv("RESERVED_MAILBOXES", bad)
+		if _, err := Load(false); err == nil || !strings.Contains(err.Error(), "RESERVED_MAILBOXES") {
+			t.Errorf("%q: cần lỗi RESERVED_MAILBOXES, được %v", bad, err)
+		}
 	}
 }

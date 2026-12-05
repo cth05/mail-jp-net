@@ -18,6 +18,10 @@ import (
 // DefaultReserved là danh sách tên hộp thư dành riêng mặc định (RESERVED_MAILBOXES).
 const DefaultReserved = "admin,administrator,webmaster,hostmaster,postmaster,abuse,security,root"
 
+// DomainValidationMailboxes là các tên mà CA dùng để xác minh quyền sở hữu domain
+// qua email (CA/Browser Forum Baseline Requirements 3.2.2.4.4).
+var DomainValidationMailboxes = []string{"admin", "administrator", "webmaster", "hostmaster", "postmaster"}
+
 // Config chứa toàn bộ cấu hình runtime.
 type Config struct {
 	SMTPAddr     string
@@ -105,10 +109,20 @@ func Load(requireSecrets bool) (*Config, error) {
 	}
 	// Mặc định: các tên mà tổ chức cấp chứng chỉ (CA/B Baseline Requirements 3.2.2.4.4)
 	// và nhà đăng ký tên miền dùng để xác minh quyền sở hữu domain. "-" = tắt.
+	// Giá trị tuỳ chỉnh THAY THẾ danh sách mặc định. Chỉ ghi phần tên (trước @);
+	// cho phép "admin@" (dạng hiển thị trong tài liệu), còn lại phải là tên hợp lệ,
+	// vì một mục không bao giờ khớp sẽ lặng lẽ tắt cơ chế bảo vệ.
 	if v := env("RESERVED_MAILBOXES", DefaultReserved); v != "-" {
 		for _, l := range strings.Split(v, ",") {
-			l = strings.ToLower(strings.TrimSpace(l))
-			if l != "" && !slices.Contains(c.Reserved, l) {
+			l = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(l)), "@")
+			if l == "" {
+				continue
+			}
+			if !mailaddr.ValidLocal(l) {
+				errs = append(errs, fmt.Errorf("RESERVED_MAILBOXES: %q không phải tên hộp thư (chỉ ghi phần trước @, ví dụ admin)", l))
+				continue
+			}
+			if !slices.Contains(c.Reserved, l) {
 				c.Reserved = append(c.Reserved, l)
 			}
 		}

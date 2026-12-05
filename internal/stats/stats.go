@@ -136,9 +136,10 @@ type Bucket struct {
 	Start int64  `json:"start"` // unix giây, tính cả
 	End   int64  `json:"end"`   // unix giây, không tính
 	db.DayRow
-	// Domains là số thư nhận theo từng domain nhận (sắp theo tên domain). Chỉ có ở
-	// khoảng tính theo ngày/tuần/tháng; khoảng theo giờ không tách domain.
-	Domains []db.DomainCount `json:"domains,omitempty"`
+	// Domains là số thư nhận theo từng domain nhận (sắp theo tên domain, chỉ gồm
+	// domain có thư; mảng rỗng nếu không có). Chỉ có ở khoảng tính theo
+	// ngày/tuần/tháng; khoảng theo giờ không tách domain (null).
+	Domains []db.DomainCount `json:"domains"`
 }
 
 // domainAcc cộng dồn số liệu theo domain.

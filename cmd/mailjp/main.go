@@ -21,6 +21,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -223,6 +224,10 @@ func serve() error {
 	if !cfg.CaptchaEnabled() {
 		log.Warn("reCAPTCHA đang TẮT (RECAPTCHA_SITE_KEY/RECAPTCHA_SECRET_KEY trống) — chỉ nên dùng khi thử nghiệm")
 	}
+	if missing := missingDVMailboxes(cfg.Reserved); len(missing) > 0 {
+		log.Warn("RESERVED_MAILBOXES không chặn các hộp thư CA dùng để xác minh domain qua email — "+
+			"ai cũng có thể mở chúng và nhận thư xác minh chứng chỉ", "thiếu", strings.Join(missing, ","))
+	}
 	log.Info("mailjp đã khởi động", "smtp", cfg.SMTPAddr, "http", cfg.HTTPAddr, "domains", cfg.MailDomains,
 		"retention", cfg.MailRetention.String(), "admin", cfg.AdminPath)
 
@@ -414,4 +419,16 @@ func healthcheck() error {
 		return fmt.Errorf("healthz trả %d", resp.StatusCode)
 	}
 	return nil
+}
+
+// missingDVMailboxes trả về các tên mà CA dùng để xác minh domain qua email
+// (admin@, hostmaster@...) nhưng không nằm trong danh sách dành riêng.
+func missingDVMailboxes(reserved []string) []string {
+	var out []string
+	for _, n := range config.DomainValidationMailboxes {
+		if !slices.Contains(reserved, n) {
+			out = append(out, n)
+		}
+	}
+	return out
 }

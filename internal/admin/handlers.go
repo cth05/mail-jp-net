@@ -463,8 +463,18 @@ func (h *Handler) messagesPage(w http.ResponseWriter, r *http.Request) {
 	d.DomainOpts = domainOptions(h.Domains, d.Domain)
 	f := db.Filter{Query: d.Query, Domain: d.Domain, Limit: perPage}
 	if mb := strings.TrimSpace(q.Get("mailbox")); mb != "" {
+		// Chỉ ghi phần tên + đã chọn domain → ghép với domain đó (không lấy domain mặc định).
+		if !strings.Contains(mb, "@") && d.Domain != "" {
+			mb += "@" + d.Domain
+		}
 		if addr, ok, _ := h.Domains.ParseAllowed(mb); ok {
 			d.Mailbox, f.Mailbox = addr, addr
+			// Địa chỉ đầy đủ cụ thể hơn bộ lọc domain: để ô chọn domain khớp với nó
+			// thay vì AND hai điều kiện mâu thuẫn (luôn ra 0 thư).
+			if dom := db.MailboxDomain(addr); d.Domain != "" && dom != d.Domain {
+				d.Domain, f.Domain = dom, dom
+				d.DomainOpts = domainOptions(h.Domains, dom)
+			}
 		} else {
 			d.Mailbox, f.Mailbox = mb, mb
 		}

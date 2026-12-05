@@ -137,12 +137,17 @@ a.tile:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var
 .clip { font-size: 12px; }
 .bar { display: inline-block; width: 90px; height: 6px; border-radius: 4px; background: var(--card-2); overflow: hidden; vertical-align: middle; }
 .bar > i { display: block; height: 100%; border-radius: 4px; background: var(--grad); }
-/* thanh chia theo domain: mỗi đoạn một domain, cách nhau 2px */
-.bar.split-bar { background: none; }
-.bar-fill { display: flex; gap: 2px; height: 100%; min-width: 2px; }
-.bar-fill i, .split i { display: block; min-width: 2px; }
-.bar-fill i:first-child, .split i:first-child { border-top-left-radius: 4px; border-bottom-left-radius: 4px; }
-.bar-fill i:last-child, .split i:last-child { border-top-right-radius: 4px; border-bottom-right-radius: 4px; }
+/* thanh chia theo domain: mỗi đoạn một domain. Trong thanh nhỏ của bảng, độ dài
+   cả thanh vẫn là tỷ lệ của khoảng (như thanh thường): các đoạn chia đúng phần
+   đó (flex-basis 0, không min-width, không gap) và được tách bằng một vạch 2px
+   màu nền vẽ chồng lên — nên không bao giờ tràn quá độ dài thật. */
+.bar.split-bar { background: var(--card-2); }
+.bar-fill { display: flex; height: 100%; min-width: 2px; border-radius: 4px; overflow: hidden; }
+.bar-fill i { display: block; flex-basis: 0; min-width: 0; }
+.bar-fill i + i { box-shadow: inset 2px 0 0 var(--card); }
+.split i { display: block; flex-basis: 0; min-width: 2px; }
+.split i:first-child { border-top-left-radius: 4px; border-bottom-left-radius: 4px; }
+.split i:last-child { border-top-right-radius: 4px; border-bottom-right-radius: 4px; }
 .sw-0 { background: var(--dom-other); } .sw-1 { background: var(--dom-1); } .sw-2 { background: var(--dom-2); }
 .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 7px; vertical-align: -1px; flex: none; }
 .split { display: flex; gap: 2px; height: 12px; margin: 4px 0 16px; }
@@ -262,6 +267,10 @@ pre.code { margin: 12px 0; padding: 14px 16px; border-radius: 12px; background: 
 @keyframes float { 50% { transform: translateY(-6px); } }
 
 /* ---------- màn hình nhỏ ---------- */
+@media (max-width: 1280px) {
+  /* 6 ô trên một hàng quá chật (ô ngày bị cắt): xếp 3 cột × 2 hàng */
+  .filter-bar.has-domain { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 @media (max-width: 1100px) {
   .grid-3 { grid-template-columns: 1fr 1fr; }
   .grid-3 > .card:first-child { grid-column: 1 / -1; }
