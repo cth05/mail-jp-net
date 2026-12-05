@@ -114,11 +114,7 @@ func Load(requireSecrets bool) (*Config, error) {
 	if len(c.MailDomains) == 0 {
 		errs = append(errs, errors.New("MAIL_DOMAINS trống"))
 	}
-	// Mặc định: các tên mà tổ chức cấp chứng chỉ (CA/B Baseline Requirements 3.2.2.4.4)
-	// và nhà đăng ký tên miền dùng để xác minh quyền sở hữu domain. "-" = tắt.
-	// Giá trị tuỳ chỉnh THAY THẾ danh sách mặc định. Chỉ ghi phần tên (trước @);
-	// cho phép "admin@" (dạng hiển thị trong tài liệu), còn lại phải là tên hợp lệ,
-	// vì một mục không bao giờ khớp sẽ lặng lẽ tắt cơ chế bảo vệ.
+	// SUPPORT_URL: liên kết của nút hỗ trợ (Zalo) ở trang người dùng; "-" = ẩn nút; chỉ nhận http(s).
 	if v := env("SUPPORT_URL", DefaultSupportURL); v != "-" {
 		if u, err := url.Parse(v); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
 			errs = append(errs, fmt.Errorf("SUPPORT_URL=%q phải là liên kết http(s), ví dụ %s (ghi - để ẩn nút hỗ trợ)", v, DefaultSupportURL))
@@ -126,6 +122,11 @@ func Load(requireSecrets bool) (*Config, error) {
 			c.SupportURL = v
 		}
 	}
+	// Mặc định: các tên mà tổ chức cấp chứng chỉ (CA/B Baseline Requirements 3.2.2.4.4)
+	// và nhà đăng ký tên miền dùng để xác minh quyền sở hữu domain. "-" = tắt.
+	// Giá trị tuỳ chỉnh THAY THẾ danh sách mặc định. Chỉ ghi phần tên (trước @);
+	// cho phép "admin@" (dạng hiển thị trong tài liệu), còn lại phải là tên hợp lệ,
+	// vì một mục không bao giờ khớp sẽ lặng lẽ tắt cơ chế bảo vệ.
 	if v := env("RESERVED_MAILBOXES", DefaultReserved); v != "-" {
 		for _, l := range strings.Split(v, ",") {
 			l = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(l)), "@")
