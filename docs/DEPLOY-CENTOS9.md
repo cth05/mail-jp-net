@@ -187,7 +187,7 @@ git log --oneline -1
 
 ## 6. Tạo khóa Google reCAPTCHA
 
-reCAPTCHA chặn bot dò hàng loạt hộp thư ở nút **Truy cập**.
+reCAPTCHA chặn bot dò hàng loạt hộp thư ở nút **Open inbox** (*Truy cập*).
 
 1. Mở <https://www.google.com/recaptcha/admin/create> và đăng nhập Google.
 2. **Nhãn**: `mail-jp.net`.
@@ -209,7 +209,7 @@ reCAPTCHA chặn bot dò hàng loạt hộp thư ở nút **Truy cập**.
 
 > Google có thể yêu cầu gắn khóa với một dự án Google Cloud. Cứ làm theo hướng dẫn trên màn hình; khóa vẫn dùng được bình thường.
 >
-> VPS phải gọi được `https://www.google.com` để xác minh captcha. Nếu không gọi được, người dùng sẽ thấy lỗi *"Không kết nối được dịch vụ captcha"*.
+> VPS phải gọi được `https://www.google.com` để xác minh captcha. Nếu không gọi được, người dùng sẽ thấy lỗi *"The captcha service is unreachable…"* (Tiếng Việt: *"Không kết nối được dịch vụ captcha"*).
 
 ### 6.1. Lỗi reCAPTCHA thường gặp
 
@@ -221,14 +221,14 @@ reCAPTCHA chặn bot dò hàng loạt hộp thư ở nút **Truy cập**.
 | `Invalid domain for site key` | `mail-jp.net` chưa có trong danh sách tên miền của khoá | Thêm `mail-jp.net` vào mục *Tên miền* của khoá, đợi vài phút |
 | `Invalid site key` | `RECAPTCHA_SITE_KEY` sai, thiếu ký tự, hoặc dán nhầm khoá bí mật | Sao chép lại **Khóa trang web** |
 
-**Chế độ `v3`**: không có ô captcha và huy hiệu của Google được ẩn, nên các lỗi trên **không hiện trên trang**. Dấu hiệu: bấm **Truy cập** báo lỗi captcha (*"Không tải được Google reCAPTCHA…"* hoặc *"Xác minh captcha không thành công"*), và Console của trình duyệt (F12) có lỗi của reCAPTCHA (ví dụ `reCAPTCHA v3 lỗi: …` hoặc `Invalid key type`). Vì vậy đừng coi việc trang không báo lỗi là đã sửa xong: hãy thử bấm **Truy cập**.
+**Chế độ `v3`**: không có ô captcha và huy hiệu của Google được ẩn, nên các lỗi trên **không hiện trên trang**. Dấu hiệu: bấm **Open inbox** báo lỗi captcha (*"Could not load Google reCAPTCHA…"* hoặc *"Captcha verification failed…"*; Tiếng Việt: *"Không tải được Google reCAPTCHA…"* / *"Xác minh captcha không thành công"*), và Console của trình duyệt (F12) có lỗi của reCAPTCHA (ví dụ `reCAPTCHA v3 lỗi: …` hoặc `Invalid key type`). Vì vậy đừng coi việc trang không báo lỗi là đã sửa xong: hãy thử bấm **Open inbox**.
 
 Lỗi về khoá bí mật (chung cho cả hai chế độ, ô captcha vẫn hiện bình thường):
 
 | Hiện tượng | Nguyên nhân | Cách sửa |
 |---|---|---|
-| Bấm **Truy cập** báo *"Không kết nối được dịch vụ captcha"*, log có `Google từ chối RECAPTCHA_SECRET_KEY` | Khoá bí mật sai (Google không nhận ra) | Chép lại **Khóa bí mật** của đúng khoá đang dùng |
-| Lần nào bấm **Truy cập** cũng báo *"Xác minh captcha không thành công"*, log có `captcha sai` kèm `invalid-input-response` | Khoá bí mật là của một khoá khác, không cùng cặp với site key | Chép cả **Khóa trang web** và **Khóa bí mật** từ cùng một khoá |
+| Bấm **Open inbox** báo *"The captcha service is unreachable…"* (vi: *"Không kết nối được dịch vụ captcha"*), log có `Google từ chối RECAPTCHA_SECRET_KEY` | Khoá bí mật sai (Google không nhận ra) | Chép lại **Khóa bí mật** của đúng khoá đang dùng |
+| Lần nào bấm **Open inbox** cũng báo *"Captcha verification failed…"* (vi: *"Xác minh captcha không thành công"*), log có `captcha sai` kèm `invalid-input-response` | Khoá bí mật là của một khoá khác, không cùng cặp với site key | Chép cả **Khóa trang web** và **Khóa bí mật** từ cùng một khoá |
 
 Xem loại của khoá đang dùng: mở <https://www.google.com/recaptcha/admin>, chọn trang `mail-jp.net`, bấm biểu tượng **Cài đặt** (bánh răng). Dòng *Loại reCAPTCHA* ghi *v2 Hộp kiểm*, *v2 Vô hình* hoặc *v3*. Nếu khoá được quản lý trong Google Cloud Console (*Security → reCAPTCHA*): khoá *dựa trên điểm số* là `v3`, khoá *thử thách hộp kiểm* là `v2`. Không đổi được loại của một khoá đã tạo; muốn loại khác thì tạo khoá mới.
 
@@ -300,7 +300,7 @@ TZ=Asia/Ho_Chi_Minh
 | `MAX_PER_MAILBOX` | `200` | Mỗi hộp thư chỉ giữ 200 thư mới nhất |
 | `MAX_MESSAGE_BYTES` | `10485760` | Thư lớn hơn 10 MB bị từ chối |
 | `MAX_DB_MB` | `10240` | DB vượt 10 GB thì SMTP tạm từ chối (452) cho tới khi dọn bớt |
-| `ACCESS_PER_MINUTE` | `6` | Số lần bấm **Truy cập** mỗi IP mỗi phút |
+| `ACCESS_PER_MINUTE` | `6` | Số lần bấm **Open inbox** mỗi IP mỗi phút |
 | `MAILBOXES_PER_HOUR` | `20` | Số hộp thư *khác nhau* một IP được mở mỗi giờ (chống quét) |
 | `API_PER_MINUTE` | `120` | Số request API hộp thư mỗi IP mỗi phút |
 | `TOKEN_TTL` | `24h` | Sau khi qua captcha, trình duyệt xem được hộp thư trong 24 giờ |
@@ -341,7 +341,7 @@ Caddy cần khoảng 10–60 giây để lấy chứng chỉ HTTPS lần đầu 
 curl -s https://mail-jp.net/healthz          # {"status":"ok"}
 ```
 
-Mở <https://mail-jp.net>, nhập một tên (ví dụ `thu-nghiem-123`), tick captcha rồi bấm **Truy cập**.
+Mở <https://mail-jp.net>, nhập **đầy đủ địa chỉ** (ví dụ `thu-nghiem-123@flashmail.pro`), tick captcha rồi bấm **Open inbox** (giao diện mặc định tiếng Anh; chọn Tiếng Việt thì nút là *Truy cập*). Chỉ nhập tên, hoặc domain khác hai domain trên, trang báo *Wrong email* (*Email sai*).
 
 ### 9.2. Gửi mail thử
 
@@ -354,7 +354,7 @@ swaks --to thu-nghiem-123@mail-jp.net --server 127.0.0.1 \
   --header "Subject: Thư thử cho mail-jp.net" --body "Xin chào"
 ```
 
-Trang hộp thư đang mở sẽ hiện ngay popup **Thư mới** kèm âm thanh. Lưu ý `thu-nghiem-123@flashmail.pro` và `thu-nghiem-123@mail-jp.net` là **hai hộp thư khác nhau**: chọn đúng domain ở ô bên phải trước khi bấm **Truy cập**.
+Trang hộp thư đang mở sẽ hiện ngay popup **New email** (*Thư mới*) kèm âm thanh. Lưu ý `thu-nghiem-123@flashmail.pro` và `thu-nghiem-123@mail-jp.net` là **hai hộp thư khác nhau**: muốn xem hộp thư thứ hai, bấm **Log out** rồi nhập đầy đủ địa chỉ đó.
 
 Từ bên ngoài: dùng Gmail/Outlook gửi thư tới `thu-nghiem-123@flashmail.pro` và `thu-nghiem-123@mail-jp.net`. Nếu không nhận được, kiểm tra cổng 25 từ một máy khác:
 
@@ -412,6 +412,10 @@ cd /opt/mail-jp-net/deploy
 ./ops.sh deploy            # git pull + build lại app + chờ healthy (Caddy vẫn chạy)
 ./ops.sh deploy-all        # dùng khi có thay đổi Caddyfile hoặc docker-compose.yml
 ```
+
+**Thời gian build.** Docker giữ lại bộ nhớ đệm build của Go giữa các lần deploy (cache mount của BuildKit, có sẵn từ Docker 23). Lần build đầu tiên phải dịch toàn bộ, nhất là SQLite thuần Go: trên VPS 1–2 vCPU mất vài phút. Các lần sau chỉ dịch lại phần code thay đổi (nâng cấp một thư viện thì dịch lại thư viện đó), thường xong trong khoảng nửa phút. Cuối lệnh, `ops.sh` in tổng thời gian deploy.
+
+Đừng chạy `docker builder prune` hay `docker system prune -a` nếu ổ đĩa còn đủ chỗ: các lệnh này xoá luôn bộ nhớ đệm, và lần deploy kế tiếp lại phải dịch toàn bộ. Bộ nhớ đệm chỉ chiếm vài trăm MB; xem bằng `docker buildx du`.
 
 ### 10.2. Tự dọn thư sau 7 ngày
 
@@ -490,9 +494,9 @@ Trang chủ tự thêm domain mới vào tiêu đề và gợi ý ô nhập, và
 | App khởi động lỗi `permission denied` với `/data` | Thư mục `data` chưa đổi chủ | `chown -R 65532:65532 /opt/mail-jp-net/deploy/data` |
 | Bị chặn ghi dù đã `chown` (SELinux) | Thiếu nhãn `:Z` hoặc nhãn hỏng | `ausearch -m avc -ts recent`; `chcon -Rt container_file_t deploy/data` |
 | Ô captcha báo *ERROR for site owner: Invalid key type* | Loại khoá Google khác `RECAPTCHA_VERSION` | Mục 6.1 |
-| Người dùng thấy *"Không kết nối được dịch vụ captcha"* | VPS không gọi được `www.google.com`, hoặc khoá bí mật sai (log có `Google từ chối RECAPTCHA_SECRET_KEY`) | `curl -I https://www.google.com` trên VPS; mục 6.1 |
-| Người dùng luôn thấy *"Xác minh captcha không thành công"* | Khoá bí mật không cùng cặp với site key (log `captcha sai` có `invalid-input-response`), hoặc điểm v3 thấp hơn `RECAPTCHA_MIN_SCORE` | Mục 6.1 |
-| Chế độ `v3`: bấm **Truy cập** báo *"Không tải được Google reCAPTCHA"* | Khoá không phải loại v3, sai tên miền, hoặc trình chặn quảng cáo | Console (F12) của trình duyệt; xem loại khoá ở mục 6.1 |
+| Người dùng thấy *"The captcha service is unreachable…"* (vi: *"Không kết nối được dịch vụ captcha"*) | VPS không gọi được `www.google.com`, hoặc khoá bí mật sai (log có `Google từ chối RECAPTCHA_SECRET_KEY`) | `curl -I https://www.google.com` trên VPS; mục 6.1 |
+| Người dùng luôn thấy *"Captcha verification failed…"* (vi: *"Xác minh captcha không thành công"*) | Khoá bí mật không cùng cặp với site key (log `captcha sai` có `invalid-input-response`), hoặc điểm v3 thấp hơn `RECAPTCHA_MIN_SCORE` | Mục 6.1 |
+| Chế độ `v3`: bấm **Open inbox** báo *"Could not load Google reCAPTCHA…"* (vi: *"Không tải được Google reCAPTCHA"*) | Khoá không phải loại v3, sai tên miền, hoặc trình chặn quảng cáo | Console (F12) của trình duyệt; xem loại khoá ở mục 6.1 |
 | Người dùng thấy *"Bạn thao tác quá nhanh…"* hoặc *"Bạn đã mở quá nhiều hộp thư khác nhau…"* | Rate limit theo IP (chống quét) | Tăng `ACCESS_PER_MINUTE` / `MAILBOXES_PER_HOUR` nếu nhiều người dùng chung IP |
 | Mọi người bị coi là cùng một IP | Đứng sau proxy/CDN khác | Xem [Phụ lục A](#phụ-lục-a-dùng-cloudflare) |
 | Quên mật khẩu admin | | Mục 10.5 |

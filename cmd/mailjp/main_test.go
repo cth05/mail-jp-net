@@ -618,6 +618,11 @@ func TestNoEmailInURL(t *testing.T) {
 	if strings.Contains(home, "abc@flashmail.pro") {
 		t.Error("trang chủ sau chuyển hướng vẫn chứa email từ đường dẫn")
 	}
+	// Ô nhập không có name: nếu form bị gửi kiểu thường (trang chưa chạy script),
+	// trình duyệt không đưa email vào chuỗi truy vấn (/?email=...).
+	if strings.Contains(home, `name="email"`) {
+		t.Error(`ô nhập email có name="email": gửi form khi chưa có script sẽ đưa email vào URL`)
+	}
 	var js string
 	if code := e.do(nil, "GET", "/static/app.js", nil, "", &js); code != 200 || !strings.Contains(js, "history.pushState") {
 		t.Fatalf("app.js: %d", code)

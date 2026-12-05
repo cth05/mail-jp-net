@@ -14,7 +14,7 @@
 <script src="{{asset "app.js"}}" defer></script>
 </head>
 <body data-site="{{.SiteName}}" data-domains="{{.DomainsJSON}}" data-reserved="{{.ReservedJSON}}" data-captcha-key="{{.RecaptchaSiteKey}}"
-      data-captcha-version="{{.RecaptchaVersion}}" data-retention-days="{{.RetentionDays}}" data-max-wait="{{.MaxWait}}">
+      data-captcha-version="{{.RecaptchaVersion}}" data-retention-days="{{.RetentionDays}}" data-max-wait="{{.MaxWait}}"{{if .SupportURL}} class="has-support"{{end}}>
 
 <div class="bg" aria-hidden="true"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span></div>
 
@@ -28,7 +28,7 @@
       <button type="button" class="chip-btn" id="lang-btn" aria-haspopup="true" aria-expanded="false" data-i18n-tip="lang.title" title="Language">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg>
         <span class="sr-only"><span data-i18n="lang.title">Language</span>: </span>
-        <span class="lang-name" id="lang-label">English</span><span class="lang-code" id="lang-code" aria-hidden="true">EN</span>
+        <span class="lang-name" id="lang-label">English</span><span class="lang-code" id="lang-code">EN</span>
       </button>
       <div class="menu-list" role="menu" hidden>
         <button type="button" role="menuitem" data-lang="en" lang="en">English</button>
@@ -56,7 +56,7 @@
         <label class="field-label" for="email" data-i18n="form.label">Email address</label>
         <div class="addr-field" id="addr-field">
           <svg class="addr-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7 8 6 8-6"/></svg>
-          <input id="email" name="email" type="text" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="254"
+          <input id="email" type="text" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="254"
                  placeholder="{{.EmailPlaceholder}}" aria-describedby="form-error" required>
         </div>
         <p class="form-error" id="form-error" role="alert"></p>

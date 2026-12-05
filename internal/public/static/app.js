@@ -13,6 +13,8 @@
     retentionDays: parseInt(body.dataset.retentionDays || '7', 10),
     maxWait: parseInt(body.dataset.maxWait || '25', 10)
   };
+  // Tiêu đề trang chủ do máy chủ dựng (tên site + mô tả), dùng lại khi rời hộp thư.
+  var HOME_TITLE = document.title || CFG.site;
   var DICT = window.MJ_I18N || {};
   var LANGS = ['vi', 'en', 'ja'];
   var LOCALES = { vi: 'vi-VN', en: 'en-US', ja: 'ja-JP' };
@@ -384,6 +386,7 @@
   function fillAddress(email) {
     $('email').value = email;
     markInvalid(false);
+    setError('');
   }
 
   function readAddress() {
@@ -412,7 +415,10 @@
 
   function setError(msg) {
     var e = $('form-error');
-    e.textContent = msg || '';
+    msg = msg || '';
+    // Không ghi lại cùng nội dung: #form-error là role=alert, mỗi lần ghi trình đọc
+    // màn hình có thể đọc lại cả câu (khi đang gõ sai domain, mỗi phím một lần).
+    if (e.textContent !== msg) e.textContent = msg;
     e.classList.toggle('show', !!msg);
   }
 
@@ -537,13 +543,15 @@
     state.byId = {};
     state.maxId = 0;
     state.selected = null;
+    state.current = null;
     state.loaded = false;
     state.gen++;
+    state.unseenWhileHidden = 0;
     $('addr-text').textContent = email;
-    closeReader(true);
     renderList();
     showView('inbox');
     if (push) history.pushState({ mj: rememberNav(email) }, '', '/');
+    clearReader();
     syncTitle();
     loadInbox(state.gen);
   }
@@ -553,10 +561,13 @@
     state.email = null;
     state.token = null;
     state.gen++;
+    state.unseenWhileHidden = 0;
+    $('addr-text').textContent = '';
     showView('home');
     renderRecent();
-    syncTitle();
     if (push) history.pushState(null, '', '/');
+    clearReader();
+    syncTitle();
     setTimeout(function () { $('email').focus(); }, 50);
   }
 
@@ -744,8 +755,19 @@
     document.querySelectorAll('.mail-item.selected').forEach(function (n) { n.classList.remove('selected'); });
     if (!silent) {
       var f = $('r-frame');
-      f.srcdoc = '';
+      if (f.srcdoc) f.srcdoc = '';
     }
+  }
+
+  // Rời hộp thư: không để nội dung thư cũ nằm lại trong trang (ẩn) sau khi đăng xuất
+  // hay chuyển sang hộp thư khác. Gọi SAU history.pushState: đổi srcdoc của iframe là
+  // một lần điều hướng, nếu xảy ra ngay trước pushState thì Chrome nuốt mất mục lịch sử
+  // mới (nút Back hỏng).
+  function clearReader() {
+    closeReader(false);
+    ['r-subject', 'r-from-name', 'r-from-addr', 'r-to', 'r-date', 'r-avatar', 'r-text', 'r-expire'].forEach(function (id) { $(id).textContent = ''; });
+    $('r-attachments').textContent = '';
+    $('r-attachments').hidden = true;
   }
 
   function selectMessage(id) {
@@ -1110,6 +1132,15 @@
     }
   });
   $('recent-clear').addEventListener('click', function () { store.set('recent', []); renderRecent(); });
+  // Bấm chuột vào nút dưới ô nhập (Mở hộp thư, hộp thư gần đây, Xoá lịch sử): giữ focus
+  // ở ô nhập. Nếu không, ô nhập mất focus ngay lúc nhấn chuột, dòng "Email sai" hiện ra
+  // đẩy các nút xuống, và lúc thả chuột con trỏ đã nằm ngoài nút nên cú bấm bị mất.
+  // (Chỉ chặn chuyển focus; sự kiện click và thao tác bàn phím vẫn như cũ.)
+  ['recent', 'access-btn'].forEach(function (id) {
+    $(id).addEventListener('mousedown', function (e) {
+      if (e.button === 0 && e.target.closest('button') && document.activeElement === $('email')) e.preventDefault();
+    });
+  });
   $('brand').addEventListener('click', function (e) {
     if (state.email) { e.preventDefault(); closeInbox(true); }
   });
@@ -1144,20 +1175,30 @@
     saveNav(m);
   }
   function syncTitle() {
-    if (!state.email) { document.title = CFG.site; return; }
+    if (!state.email) { document.title = HOME_TITLE; return; }
     document.title = (state.unseenWhileHidden ? t('title.new', { n: state.unseenWhileHidden }) : t('inbox.title')) + ' · ' + CFG.site;
   }
 
   function route() {
-    // Liên kết kiểu cũ /inbox/... (máy chủ đã chuyển về "/") hoặc đường dẫn lạ: đưa về "/".
-    if (location.pathname !== '/') history.replaceState(null, '', '/');
     var k = history.state && history.state.mj;
+    // URL luôn chỉ là "/": bỏ đường dẫn lạ, ?query và #hash (vd. "/?email=..." khi form
+    // từng bị gửi lúc trang chưa chạy script), giữ mã hộp thư của mục lịch sử nếu có.
+    if (location.pathname !== '/' || location.search || location.hash) history.replaceState(k ? history.state : null, '', '/');
     if (k) {
       var email = navMap()[k];
       var tok = email && validToken(email);
       if (tok) { if (state.email !== email) openInbox(email, tok, false); return; }
-      // Hết hạn hoặc đã đăng xuất: mục lịch sử này không còn mở được hộp thư nào.
       history.replaceState(null, '', '/');
+      if (email) {
+        // Quyền xem đã hết hạn: về trang chủ, điền sẵn địa chỉ và báo cần xác minh lại
+        // (như khi phiên hết hạn lúc đang xem). Mục đã đăng xuất thì không còn email ở đây.
+        forgetNav(email);
+        if (state.email) closeInbox(false);
+        fillAddress(email);
+        setError(t('err.expired'));
+        setTimeout(function () { $('access-btn').focus(); }, 60);
+        return;
+      }
     }
     if (state.email) closeInbox(false);
   }

@@ -64,7 +64,7 @@ type Config struct {
 	MaxDBBytes       int64
 	MaxWait          time.Duration
 	TokenTTL         time.Duration
-	AccessPerMinute  int // số lần bấm "Truy cập" tối đa mỗi IP mỗi phút
+	AccessPerMinute  int // số lần bấm "Open inbox" (Truy cập) tối đa mỗi IP mỗi phút
 	MailboxesPerHour int // số hộp thư khác nhau tối đa mỗi IP mỗi giờ
 	APIPerMinute     int // số request API hộp thư tối đa mỗi IP mỗi phút
 

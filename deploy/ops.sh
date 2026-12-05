@@ -24,10 +24,14 @@ service() {
 }
 
 wait_healthy() {
-  for _ in $(seq 1 30); do
-    st=$(docker inspect -f '{{.State.Health.Status}}' "$(docker compose ps -q app)" 2>/dev/null || echo unknown)
-    [ "$st" = healthy ] && { echo "app healthy"; return 0; }
-    sleep 2
+  # Hỏi thẳng app mỗi giây (lệnh healthcheck trong container gọi /healthz), không đợi
+  # Docker: Docker chỉ chạy healthcheck 30 giây một lần nên lần đầu báo healthy muộn.
+  for _ in $(seq 1 60); do
+    if docker compose exec -T app mailjp healthcheck >/dev/null 2>&1; then
+      echo "app healthy"
+      return 0
+    fi
+    sleep 1
   done
   echo "app KHÔNG healthy sau 60 giây" >&2
   docker compose logs --tail 80 app >&2
@@ -43,6 +47,7 @@ case "$ACTION" in
     docker compose up -d --build app
     docker image prune -f >/dev/null
     wait_healthy
+    echo "Deploy xong sau ${SECONDS} giây"
     ;;
   deploy-all)
     git -C "$REPO" pull --ff-only
@@ -51,6 +56,7 @@ case "$ACTION" in
     docker image prune -f >/dev/null
     wait_healthy
     docker compose ps
+    echo "Deploy xong sau ${SECONDS} giây"
     ;;
   status)
     docker compose ps
