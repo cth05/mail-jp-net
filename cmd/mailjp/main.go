@@ -140,7 +140,8 @@ func wire(ctx context.Context, cfg *config.Config, log *slog.Logger, database *d
 		DB: database, Hub: hb, Domains: domains, Reserved: cfg.Reserved, Counters: counters, IP: ip, Log: log,
 		Captcha:  &captcha.Verifier{Secret: cfg.RecaptchaSecretKey, Version: cfg.RecaptchaVersion, MinScore: cfg.RecaptchaMinScore},
 		Tokens:   public.NewTokens(cfg.SessionSecret, cfg.TokenTTL),
-		SiteName: cfg.SiteName, RecaptchaSiteKey: cfg.RecaptchaSiteKey, RecaptchaVersion: cfg.RecaptchaVersion,
+		SiteName: cfg.SiteName, SupportURL: cfg.SupportURL,
+		RecaptchaSiteKey: cfg.RecaptchaSiteKey, RecaptchaVersion: cfg.RecaptchaVersion,
 		Retention: cfg.MailRetention, MaxWait: cfg.MaxWait,
 		AccessPerMinute: cfg.AccessPerMinute, MailboxesPerHour: cfg.MailboxesPerHour, APIPerMinute: cfg.APIPerMinute,
 	})

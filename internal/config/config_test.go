@@ -64,6 +64,27 @@ func TestReservedMailboxes(t *testing.T) {
 	}
 }
 
+func TestSupportURL(t *testing.T) {
+	t.Setenv("SUPPORT_URL", "")
+	if c, err := Load(false); err != nil || c.SupportURL != DefaultSupportURL {
+		t.Errorf("mặc định = %q, %v", c.SupportURL, err)
+	}
+	t.Setenv("SUPPORT_URL", "https://zalo.me/0900000000")
+	if c, err := Load(false); err != nil || c.SupportURL != "https://zalo.me/0900000000" {
+		t.Errorf("tuỳ chỉnh = %q, %v", c.SupportURL, err)
+	}
+	t.Setenv("SUPPORT_URL", "-")
+	if c, err := Load(false); err != nil || c.SupportURL != "" {
+		t.Errorf(`"-" phải ẩn nút: %q, %v`, c.SupportURL, err)
+	}
+	for _, bad := range []string{"zalo.me/0584686368", "javascript:alert(1)", "https://", "ftp://zalo.me/1"} {
+		t.Setenv("SUPPORT_URL", bad)
+		if _, err := Load(false); err == nil || !strings.Contains(err.Error(), "SUPPORT_URL") {
+			t.Errorf("%q: cần lỗi SUPPORT_URL, được %v", bad, err)
+		}
+	}
+}
+
 func TestCaptchaMode(t *testing.T) {
 	t.Setenv("RECAPTCHA_SITE_KEY", "")
 	t.Setenv("RECAPTCHA_SECRET_KEY", "")

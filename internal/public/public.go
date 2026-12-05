@@ -51,6 +51,7 @@ type Options struct {
 	Log      *slog.Logger
 
 	SiteName         string
+	SupportURL       string // liên kết nút hỗ trợ (Zalo) ở góc phải dưới; rỗng = ẩn nút
 	RecaptchaSiteKey string
 	RecaptchaVersion string
 	Retention        time.Duration
@@ -135,12 +136,15 @@ type pageData struct {
 	SiteName         string
 	Domains          []string
 	DomainsJSON      string
-	DomainsText      string // "@flashmail.pro, @mail-jp.net" cho tiêu đề và mô tả trang
-	ReservedJSON     string // tên dành riêng, để trang báo lỗi ngay trước khi làm captcha
+	DomainsText      string   // "@flashmail.pro, @mail-jp.net" cho tiêu đề và mô tả trang
+	HeroNames        []string // tên ở tiêu đề trang chủ: tên site rồi các domain còn lại ("mail-jp.net & flashmail.pro")
+	EmailPlaceholder string   // gợi ý ô nhập: "example@flashmail.pro / mail-jp.net"
+	ReservedJSON     string   // tên dành riêng, để trang báo lỗi ngay trước khi làm captcha
 	RecaptchaSiteKey string
 	RecaptchaVersion string
 	RetentionDays    int
 	MaxWait          int
+	SupportURL       string
 }
 
 func (h *Handler) index(w http.ResponseWriter, r *http.Request) {
@@ -151,6 +155,8 @@ func (h *Handler) index(w http.ResponseWriter, r *http.Request) {
 		ReservedJSON:     string(rj),
 		RecaptchaSiteKey: h.RecaptchaSiteKey, RecaptchaVersion: h.RecaptchaVersion,
 		RetentionDays: int(math.Round(h.Retention.Hours() / 24)), MaxWait: int(h.MaxWait.Seconds()),
+		SupportURL: h.SupportURL,
+		HeroNames:  heroNames(h.SiteName, h.Domains), EmailPlaceholder: "example@" + strings.Join(h.Domains, " / "),
 	}
 	if !h.Captcha.Enabled() {
 		data.RecaptchaSiteKey = ""
@@ -168,6 +174,17 @@ func (h *Handler) index(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 	w.Write(buf.Bytes())
+}
+
+// heroNames: tên site đứng đầu, sau đó là các domain nhận thư khác tên site.
+func heroNames(site string, domains []string) []string {
+	names := []string{site}
+	for _, d := range domains {
+		if !strings.EqualFold(d, site) {
+			names = append(names, d)
+		}
+	}
+	return names
 }
 
 func (h *Handler) healthz(w http.ResponseWriter, r *http.Request) {

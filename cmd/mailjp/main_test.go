@@ -553,13 +553,42 @@ func TestMultiDomain(t *testing.T) {
 		t.Errorf("stats.json domains: %d %+v", code, sj)
 	}
 
-	// Trang chủ: tiêu đề nêu cả hai domain, có ô chọn domain và danh sách tên dành riêng.
+	// Trang chủ: tiêu đề nêu cả hai domain, một ô nhập cả địa chỉ (gợi ý đủ hai
+	// domain, không còn ô chọn domain) và danh sách tên dành riêng.
 	var home string
 	e.do(nil, "GET", "/", nil, "", &home)
-	for _, w := range []string{"@flashmail.pro, @mail-jp.net", `<select id="domain"`, `<option value="mail-jp.net">`, "data-reserved="} {
+	for _, w := range []string{"@flashmail.pro, @mail-jp.net", `placeholder="example@flashmail.pro / mail-jp.net"`,
+		`<span class="bh-line">mail-jp.net</span><span class="bh-amp">&amp;</span><span class="bh-line">flashmail.pro</span>`, "data-reserved="} {
 		if !strings.Contains(home, w) {
 			t.Errorf("trang chủ thiếu %q", w)
 		}
+	}
+	if strings.Contains(home, `<select id="domain"`) {
+		t.Error("trang chủ vẫn còn ô chọn domain")
+	}
+}
+
+// TestHomeDefaults: trang mặc định tiếng Anh, có nút Đăng xuất và nút hỗ trợ Zalo
+// (ẩn được bằng SUPPORT_URL=-), không còn nút tạo tên ngẫu nhiên.
+func TestHomeDefaults(t *testing.T) {
+	var home string
+	if code := newEnv(t, func(c *config.Config) { c.SupportURL = config.DefaultSupportURL }).do(nil, "GET", "/", nil, "", &home); code != 200 {
+		t.Fatalf("trang chủ %d", code)
+	}
+	for _, w := range []string{`<html lang="en">`, `id="logout-btn"`, `<a id="zalo-btn" href="https://zalo.me/0584686368" target="_blank" rel="noopener nofollow"`} {
+		if !strings.Contains(home, w) {
+			t.Errorf("trang chủ thiếu %q", w)
+		}
+	}
+	for _, w := range []string{`id="random-btn"`, `id="switch-btn"`} {
+		if strings.Contains(home, w) {
+			t.Errorf("trang chủ vẫn còn %q", w)
+		}
+	}
+	home = ""
+	newEnv(t).do(nil, "GET", "/", nil, "", &home)
+	if strings.Contains(home, "zalo-btn") {
+		t.Error("SupportURL rỗng mà vẫn hiện nút hỗ trợ")
 	}
 }
 

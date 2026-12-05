@@ -284,7 +284,7 @@ RECAPTCHA_SECRET_KEY=6Lc...
 
 SITE_NAME=mail-jp.net
 SITE_URL=https://mail-jp.net
-MAIL_DOMAINS=flashmail.pro,mail-jp.net    # domain đầu là mặc định khi chỉ nhập phần tên
+MAIL_DOMAINS=flashmail.pro,mail-jp.net    # domain đầu là mặc định khi chỉ ghi phần tên (API admin, /inbox/abc)
 SMTP_HOSTNAME=mx.flashmail.pro
 
 ADMIN_PATH=/quan-tri-7f3a              # nên đổi thành chuỗi khó đoán
@@ -306,6 +306,7 @@ TZ=Asia/Ho_Chi_Minh
 | `TOKEN_TTL` | `24h` | Sau khi qua captcha, trình duyệt xem được hộp thư trong 24 giờ |
 | `ADMIN_API_ALLOW_IPS` | (rỗng) | Chỉ các IP/dải này gọi được REST API admin, ví dụ `203.0.113.5,198.51.100.0/24` |
 | `STATS_RETENTION` | `730d` | Giữ số liệu thống kê 2 năm |
+| `SUPPORT_URL` | `https://zalo.me/0584686368` | Liên kết nút hỗ trợ Zalo ở góc phải dưới trang người dùng. Đặt `-` để ẩn nút. Chỉ nhận liên kết `http(s)://` |
 | `RESERVED_MAILBOXES` | `admin,administrator,webmaster,hostmaster,postmaster,abuse,security,root` | Tên hộp thư dành riêng: vẫn nhận thư (admin xem được) nhưng người dùng không mở được trên trang chính. Chỉ ghi phần tên trước `@`, áp dụng cho mọi domain. Giá trị tự đặt **thay thế** danh sách mặc định (không cộng thêm), nên hãy giữ 5 tên đầu. Đặt `-` để tắt (không khuyến nghị) |
 
 > `ADMIN_PASSWORD_HASH` và `API_KEY` trong `.env` chỉ là **giá trị ban đầu**. Sau khi đổi mật khẩu hoặc tạo API key mới trong trang quản trị, giá trị trong DB được dùng.
@@ -461,10 +462,10 @@ Tương tự cho API key: sửa `API_KEY` trong `.env`, chạy `docker compose r
 ### 10.6. Thêm hoặc bớt domain nhận mail
 
 1. Tạo bản ghi MX của domain mới trỏ về `mx.flashmail.pro`, kèm SPF/DMARC/CAA như mục 2.
-2. Sửa `.env`: `MAIL_DOMAINS=flashmail.pro,mail-jp.net,domain-moi.com`. Domain đầu tiên là mặc định khi chỉ nhập phần tên.
+2. Sửa `.env`: `MAIL_DOMAINS=flashmail.pro,mail-jp.net,domain-moi.com`. Domain đầu tiên là mặc định khi chỉ ghi phần tên (API admin, đường dẫn `/inbox/abc`).
 3. `docker compose up -d app`.
 
-Trang chủ tự hiện ô chọn domain khi có từ hai domain trở lên; trang quản trị tự thêm cột và màu cho domain mới (hai domain đầu có màu riêng, từ domain thứ ba gộp vào nhóm *Khác* trên biểu đồ nhưng vẫn có cột riêng trong bảng). Bỏ một domain khỏi `MAIL_DOMAINS` thì SMTP ngừng nhận cho domain đó; thư cũ vẫn xem được trong trang quản trị tới khi hết hạn lưu. Số liệu theo domain bắt đầu được ghi từ phiên bản này; thư nhận trước đó hiện là *Chưa phân loại*.
+Trang chủ tự thêm domain mới vào tiêu đề và gợi ý ô nhập, và nhận địa chỉ của domain đó (địa chỉ domain khác bị báo *Email sai*); trang quản trị tự thêm cột và màu cho domain mới (hai domain đầu có màu riêng, từ domain thứ ba gộp vào nhóm *Khác* trên biểu đồ nhưng vẫn có cột riêng trong bảng). Bỏ một domain khỏi `MAIL_DOMAINS` thì SMTP ngừng nhận cho domain đó; thư cũ vẫn xem được trong trang quản trị tới khi hết hạn lưu. Số liệu theo domain bắt đầu được ghi từ phiên bản này; thư nhận trước đó hiện là *Chưa phân loại*.
 
 ## 11. Bảo mật khuyến nghị
 

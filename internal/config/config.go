@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/netip"
+	"net/url"
 	"os"
 	"slices"
 	"strconv"
@@ -17,6 +18,9 @@ import (
 
 // DefaultReserved là danh sách tên hộp thư dành riêng mặc định (RESERVED_MAILBOXES).
 const DefaultReserved = "admin,administrator,webmaster,hostmaster,postmaster,abuse,security,root"
+
+// DefaultSupportURL là liên kết mặc định của nút hỗ trợ Zalo trên trang người dùng.
+const DefaultSupportURL = "https://zalo.me/0584686368"
 
 // DomainValidationMailboxes là các tên mà CA dùng để xác minh quyền sở hữu domain
 // qua email (CA/Browser Forum Baseline Requirements 3.2.2.4.4).
@@ -37,6 +41,9 @@ type Config struct {
 	// để nhận email xác minh quyền sở hữu domain (cấp chứng chỉ, đăng ký dịch vụ…).
 	Reserved  []string
 	AdminPath string // đường dẫn trang quản trị, ví dụ "/admin"
+	// SupportURL là liên kết của nút hỗ trợ (Zalo) ở góc phải dưới trang người dùng;
+	// rỗng = ẩn nút (SUPPORT_URL=-).
+	SupportURL string
 
 	AdminPasswordHash string
 	APIKey            string
@@ -112,6 +119,13 @@ func Load(requireSecrets bool) (*Config, error) {
 	// Giá trị tuỳ chỉnh THAY THẾ danh sách mặc định. Chỉ ghi phần tên (trước @);
 	// cho phép "admin@" (dạng hiển thị trong tài liệu), còn lại phải là tên hợp lệ,
 	// vì một mục không bao giờ khớp sẽ lặng lẽ tắt cơ chế bảo vệ.
+	if v := env("SUPPORT_URL", DefaultSupportURL); v != "-" {
+		if u, err := url.Parse(v); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+			errs = append(errs, fmt.Errorf("SUPPORT_URL=%q phải là liên kết http(s), ví dụ %s (ghi - để ẩn nút hỗ trợ)", v, DefaultSupportURL))
+		} else {
+			c.SupportURL = v
+		}
+	}
 	if v := env("RESERVED_MAILBOXES", DefaultReserved); v != "-" {
 		for _, l := range strings.Split(v, ",") {
 			l = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(l)), "@")
